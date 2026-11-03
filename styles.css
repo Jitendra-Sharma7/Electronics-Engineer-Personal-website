@@ -740,22 +740,30 @@ ul, ol {
 .hero-visual-card {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1;
-  max-width: 460px;
+  aspect-ratio: 4 / 5;
+  max-width: 430px;
   margin: 0 auto;
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-lg), var(--shadow-glow);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-[data-theme="light"] .hero-visual-card {
-  background: radial-gradient(circle at 50% 50%, #ffffff, #f1f5f9);
-  border-color: var(--border-subtle);
+.hero-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center 18%;
+  display: block;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 82%, transparent 100%);
+  transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),
+    filter 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.hero-visual-card:hover .hero-portrait {
+  transform: translateY(-4px) scale(1.015);
+  filter: brightness(1.04) contrast(1.02);
 }
 
 .hero-canvas {

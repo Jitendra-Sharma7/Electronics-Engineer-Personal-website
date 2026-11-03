@@ -1322,7 +1322,6 @@
     initTabs();
     initTheme();
     initNavigation();
-    initHeroCanvas();
     renderProjects('all');
     initProjectFilters();
     initCaseStudyModal();
