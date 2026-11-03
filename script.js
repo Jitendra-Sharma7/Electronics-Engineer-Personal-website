@@ -594,8 +594,8 @@
     return local !== null ? local : projectsData;
   }
 
-  function renderProjects(category = 'all') {
-    const grid = document.getElementById('projectsGrid');
+  function renderProjects(category = 'all', containerId = null, useRouteClasses = false) {
+    const grid = document.getElementById(containerId || 'projectsGrid');
     if (!grid) return;
 
     const allProjects = getProjects();
@@ -603,6 +603,44 @@
     const filtered = category === 'all'
       ? allProjects
       : allProjects.filter(p => p.category === category);
+
+    if (useRouteClasses) {
+      grid.innerHTML = '';
+      filtered.forEach(p => {
+        const techBadges = splitList(p.techStack).map(t => `<span class="tech-tag">${esc(t)}</span>`).join('');
+        const imageHtml = p.image
+          ? `<img src="${esc(p.image)}" alt="${esc(p.title)}">`
+          : `<div class="img-placeholder">${esc(p.title)}</div>`;
+        const card = document.createElement('article');
+        card.className = 'project-page-card';
+        card.setAttribute('data-id', p.id);
+        card.innerHTML = `
+          <div class="project-card-media">${imageHtml}</div>
+          <div class="project-card-body">
+            <span class="project-card-category">${esc(p.categoryDisplay || p.category)}</span>
+            <h3 class="project-card-title">${esc(p.title)}</h3>
+            <p class="project-card-excerpt">${esc(p.overview)}</p>
+            <div style="margin-top:10px;">${techBadges}</div>
+          </div>
+          <div class="project-card-footer">
+            <button type="button" class="project-action-link view-case-study-btn" data-project-id="${esc(p.id)}" style="flex:1;">
+              <span>View Case Study</span>
+              <i class="fas fa-arrow-right"></i>
+            </button>
+            ${p.github ? `<a href="${esc(p.github)}" target="_blank" rel="noopener noreferrer" class="project-action-link" style="margin-left:8px;"><span>Source</span><i class="fab fa-github"></i></a>` : ''}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      grid.querySelectorAll('.view-case-study-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.getAttribute('data-project-id');
+          openCaseStudyModal(id);
+        });
+      });
+      return;
+    }
 
     grid.innerHTML = '';
 
@@ -657,7 +695,14 @@
         buttons.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const filter = btn.getAttribute('data-filter');
-        renderProjects(filter);
+        const isOnProjectsPage = document.getElementById('projectsPageGrid') &&
+          !document.getElementById('projectsPageGrid').classList.contains('route-hidden') &&
+          document.querySelector('.route-section[data-route="projects"].route-active');
+        if (isOnProjectsPage) {
+          renderProjects(filter, 'projectsPageGrid', true);
+        } else {
+          renderProjects(filter);
+        }
       });
     });
   }
@@ -885,6 +930,80 @@
     });
   }
 
+  function initContactPageForm() {
+    const form = document.getElementById('contactFormPage');
+    const statusMsg = document.getElementById('contactPageStatusMsg');
+    if (!form) return;
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const honeypot = form.querySelector('input[name="website_shield"]');
+      if (honeypot && honeypot.value.trim() !== '') {
+        console.warn('Spam submission detected and blocked.');
+        return;
+      }
+
+      const name = form.querySelector('#contactPageName').value.trim();
+      const email = form.querySelector('#contactPageEmail').value.trim();
+      const subject = form.querySelector('#contactPageSubject').value.trim();
+      const message = form.querySelector('#contactPageMessage').value.trim();
+
+      if (!name || !email || !message) {
+        if (statusMsg) {
+          statusMsg.className = 'form-status-msg error';
+          statusMsg.textContent = translations[currentLang]?.msg_error || 'Please fill in all required fields.';
+        }
+        return;
+      }
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const sendText = document.getElementById('contactPageSendText');
+      const originalBtnText = submitBtn.innerHTML;
+      const originalSendText = sendText ? sendText.textContent : '';
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+      if (sendText) sendText.textContent = 'Sending...';
+      submitBtn.disabled = true;
+
+      const submission = {
+        name,
+        email,
+        subject: subject || 'Portfolio Inquiry',
+        message,
+        date: new Date().toISOString()
+      };
+
+      const existing = JSON.parse(localStorage.getItem('contact_submissions') || '[]');
+      existing.unshift(submission);
+      localStorage.setItem('contact_submissions', JSON.stringify(existing));
+
+      if (window.db) {
+        try {
+          const append = firebase.firestore.FieldValue.arrayUnion(submission);
+          window.db.collection('portfolioData').doc('contactMessages')
+            .set({ messages: append })
+            .catch(err => console.warn('Firestore message sync notice:', err));
+        } catch (err) {
+          console.warn('Firestore message sync unavailable:', err);
+        }
+      }
+
+      setTimeout(() => {
+        submitBtn.innerHTML = originalBtnText;
+        if (sendText) sendText.textContent = originalSendText;
+        submitBtn.disabled = false;
+        form.reset();
+
+        if (statusMsg) {
+          statusMsg.className = 'form-status-msg success';
+          statusMsg.textContent = translations[currentLang]?.msg_success || 'Thank you! Your message has been sent successfully.';
+        }
+
+        window.location.href = `mailto:jitendra.citizeninfotechnepal@gmail.com?subject=${encodeURIComponent(subject || 'Portfolio Inquiry from ' + name)}&body=${encodeURIComponent(message + '\n\nFrom: ' + name + ' (' + email + ')')}`;
+      }, 700);
+    });
+  }
+
   // ==========================================================================
   // 9. Navbar Scroll & Mobile Navigation
   // ==========================================================================
@@ -929,8 +1048,8 @@
     return `<p class="section-empty-note">${esc(message)}</p>`;
   }
 
-  function renderExperience() {
-    const wrap = document.getElementById('experienceTimeline');
+  function renderExperience(containerId = null, useRouteClasses = false) {
+    const wrap = document.getElementById(containerId || 'experienceTimeline');
     if (!wrap) return;
 
     const items = readCollection('experience_items');
@@ -941,6 +1060,24 @@
 
     wrap.innerHTML = items.map(item => {
       const tags = splitList(item.tags).map(t => `<span class="tech-tag">${esc(t)}</span>`).join('');
+      if (useRouteClasses) {
+        return `
+          <div class="route-timeline-item">
+            <div class="route-timeline-marker"></div>
+            <div class="route-timeline-content">
+              <div class="route-timeline-head">
+                <h3 class="route-timeline-role">${esc(item.role)}</h3>
+                ${item.duration ? `<span class="timeline-date-badge">${esc(item.duration)}</span>` : ''}
+              </div>
+              <div class="route-timeline-org">
+                <i class="${esc(item.icon || 'fas fa-building')}"></i> ${esc(item.company)}
+              </div>
+              ${item.description ? `<p class="route-timeline-desc">${esc(item.description)}</p>` : ''}
+              ${tags ? `<div class="route-timeline-tags">${tags}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }
       return `
         <div class="timeline-card-item">
           <div class="timeline-marker"></div>
@@ -960,13 +1097,30 @@
     }).join('');
   }
 
-  function renderSkillPillars() {
-    const wrap = document.getElementById('skillsPillars');
+  function renderSkillPillars(containerId = null, useRouteClasses = false) {
+    const wrap = document.getElementById(containerId || 'skillsPillars');
     if (!wrap) return;
 
     const pillars = readCollection('skill_pillars');
     if (pillars.length === 0) {
       wrap.innerHTML = emptyNote('The skills ecosystem is being updated.');
+      return;
+    }
+
+    if (useRouteClasses) {
+      const allSkills = pillars.flatMap(p => Array.isArray(p.skills) ? p.skills : []);
+      wrap.innerHTML = allSkills.map(skill => `
+        <div class="skill-competency-card">
+          <div class="skill-comp-head">
+            <div class="skill-comp-icon"><i class="${esc(skill.icon || 'fas fa-code')}"></i></div>
+            <span class="skill-comp-name">${esc(skill.name)}</span>
+          </div>
+          ${skill.description ? `<p class="skill-comp-desc">${esc(skill.description)}</p>` : ''}
+          <div class="skill-comp-meta">
+            <span class="badge">${esc(skill.category || 'Technology')}</span>
+          </div>
+        </div>
+      `).join('');
       return;
     }
 
@@ -994,13 +1148,40 @@
     }).join('');
   }
 
-  function renderCertifications() {
-    const grid = document.getElementById('certificationsGrid');
+  function renderCertifications(containerId = null, useRouteClasses = false) {
+    const grid = document.getElementById(containerId || 'certificationsGrid');
     if (!grid) return;
 
     const items = readCollection('certification_items');
     if (items.length === 0) {
       grid.innerHTML = emptyNote('Certification records are being refreshed.');
+      return;
+    }
+
+    if (useRouteClasses) {
+      grid.innerHTML = items.map(item => {
+        const imageHtml = item.image
+          ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate">`
+          : `<div class="img-placeholder">${esc(item.name)}</div>`;
+        const verifyHtml = item.link
+          ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm cert-preview-btn"><i class="fas fa-link"></i> Verify</a>`
+          : '';
+        return `
+          <div class="cert-page-card">
+            <div class="cert-card-media">${imageHtml}</div>
+            <div class="cert-card-body">
+              <span class="cert-card-category">${esc(item.category || 'Certification')}</span>
+              <h3 class="cert-card-title">${esc(item.name)}</h3>
+              <p class="cert-card-issuer">${esc(item.issuer)}</p>
+              <div class="cert-card-meta">
+                <span>${esc(item.year || 'Verified')}</span>
+                <span>${esc(item.status || 'Active')}</span>
+              </div>
+              ${verifyHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
       return;
     }
 
@@ -1028,8 +1209,8 @@
     }).join('');
   }
 
-  function renderEducation() {
-    const grid = document.getElementById('educationGrid');
+  function renderEducation(containerId = null) {
+    const grid = document.getElementById(containerId || 'educationGrid');
     if (!grid) return;
 
     const items = readCollection('education_items');
@@ -1084,13 +1265,47 @@
     `;
   }
 
-  function renderBlogPosts() {
-    const blogGrid = document.getElementById('blogPostsGrid');
+  function renderBlogPosts(containerId = null, useRouteClasses = false) {
+    const blogGrid = document.getElementById(containerId || 'blogPostsGrid');
     if (!blogGrid) return;
 
     const posts = readCollection('blog_items');
     if (posts.length === 0) {
       blogGrid.innerHTML = blogEmptyState();
+      return;
+    }
+
+    if (useRouteClasses) {
+      blogGrid.innerHTML = posts.map((p, idx) => {
+        const body = String(p.content || '');
+        const excerpt = p.excerpt || (body ? `${body.slice(0, 120).trim()}...` : '');
+        const imageHtml = p.image
+          ? `<img src="${esc(p.image)}" alt="${esc(p.title)}">`
+          : `<div class="img-placeholder">${esc(p.title)}</div>`;
+        return `
+          <article class="blog-page-card">
+            <div class="blog-page-media">${imageHtml}</div>
+            <div class="blog-page-body">
+              <span class="blog-page-category">${esc(p.category || 'Engineering')}</span>
+              <h3 class="blog-page-title">${esc(p.title)}</h3>
+              <p class="blog-page-excerpt">${esc(excerpt)}</p>
+              <div class="blog-page-footer">
+                <span>${esc(p.date || 'Recent Article')}</span>
+                <span style="color:var(--accent-primary); font-weight:600;"><i class="fas fa-book-reader" style="margin-right:4px;"></i>${esc(p.readTime || '5 min read')}</span>
+              </div>
+              <button type="button" class="project-action-link read-article-btn" data-article-idx="${idx}" style="margin-top:12px; width:100%; justify-content:center;">
+                <span>${body ? 'Read Article' : 'Preview Summary'}</span>
+                <i class="fas fa-arrow-right"></i>
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+      blogGrid.querySelectorAll('.read-article-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openBlogArticle(parseInt(btn.getAttribute('data-article-idx'), 10));
+        });
+      });
       return;
     }
 
@@ -1213,13 +1428,30 @@
     });
   }
 
-  function renderLearningCourses() {
-    const container = document.getElementById('learningCoursesList');
+  function renderLearningCourses(containerId = null, useRouteClasses = false) {
+    const container = document.getElementById(containerId || 'learningCoursesList');
     if (!container) return;
 
     const courses = readCollection('learning_items');
     if (courses.length === 0) {
       container.innerHTML = emptyNote('The knowledge base is being curated.');
+      return;
+    }
+
+    if (useRouteClasses) {
+      container.innerHTML = courses.map(c => `
+        <div class="learning-topic-card">
+          <div class="learning-topic-head">
+            <div class="learning-topic-icon"><i class="${esc(c.icon || 'fas fa-graduation-cap')}"></i></div>
+            <span class="learning-topic-title">${esc(c.title)}</span>
+          </div>
+          ${c.description ? `<p class="learning-topic-desc">${esc(c.description)}</p>` : ''}
+          <div class="learning-topic-meta">
+            <span class="status-badge ${c.progress || 'completed'}">${esc(c.progress || 'Completed')}</span>
+            <span class="status-badge learning">${esc(c.category || 'Technology')}</span>
+          </div>
+        </div>
+      `).join('');
       return;
     }
 
@@ -1247,6 +1479,224 @@
     renderEducation();
     renderBlogPosts();
     renderLearningCourses();
+  }
+
+  // ==========================================================================
+  // 10b. Multi-Page Router (Dedicated Route Pages)
+  // ==========================================================================
+
+  const ROUTE_META = {
+    home: {
+      title: 'Jitendra Sharma | Software Developer, AI Engineer & IT Infrastructure Professional',
+      desc: 'Portfolio of Jitendra Sharma — Software Developer, AI Engineer, and IT Infrastructure Professional specializing in software development, cloud, networking, security, and intelligent digital solutions.',
+      ogTitle: 'Jitendra Sharma | Software Developer & AI Engineer',
+      ogDesc: 'Building secure, scalable, and intelligent digital solutions across software, infrastructure, cloud, security, and AI operations.',
+      twTitle: 'Jitendra Sharma | Software Developer & AI Engineer',
+      twDesc: 'Building secure, scalable, and intelligent digital solutions across software, infrastructure, cloud, security, and AI operations.',
+    },
+    about: {
+      title: 'Jitendra Sharma | About Me',
+      desc: 'Professional profile of Jitendra Sharma — Electronics Engineer & IT Professional bridging software, infrastructure, and artificial intelligence.',
+      ogTitle: 'Jitendra Sharma | About Me',
+      ogDesc: 'Professional profile of Jitendra Sharma — bridging software, infrastructure, and AI.',
+      twTitle: 'Jitendra Sharma | About Me',
+      twDesc: 'Professional profile of Jitendra Sharma — bridging software, infrastructure, and AI.',
+    },
+    projects: {
+      title: 'Jitendra Sharma | Projects',
+      desc: 'Featured projects and engineering showcase by Jitendra Sharma — enterprise CRMs, healthcare systems, AI pipelines, and IoT solutions.',
+      ogTitle: 'Jitendra Sharma | Projects',
+      ogDesc: 'Featured projects and engineering showcase by Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Projects',
+      twDesc: 'Featured projects and engineering showcase by Jitendra Sharma.',
+    },
+    experience: {
+      title: 'Jitendra Sharma | Experience',
+      desc: 'Professional experience of Jitendra Sharma — verified chronological history from enterprise IT management to software engineering.',
+      ogTitle: 'Jitendra Sharma | Experience',
+      ogDesc: 'Professional experience of Jitendra Sharma — enterprise IT to software engineering.',
+      twTitle: 'Jitendra Sharma | Experience',
+      twDesc: 'Professional experience of Jitendra Sharma — enterprise IT to software engineering.',
+    },
+    skills: {
+      title: 'Jitendra Sharma | Skills',
+      desc: 'Technical capabilities and tooling of Jitendra Sharma — software, infrastructure, security, AI, and electronics.',
+      ogTitle: 'Jitendra Sharma | Skills',
+      ogDesc: 'Technical capabilities and tooling of Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Skills',
+      twDesc: 'Technical capabilities and tooling of Jitendra Sharma.',
+    },
+    certifications: {
+      title: 'Jitendra Sharma | Certifications',
+      desc: 'Certifications and accreditations of Jitendra Sharma — cybersecurity, AI, data analytics, hardware, and database.',
+      ogTitle: 'Jitendra Sharma | Certifications',
+      ogDesc: 'Certifications and accreditations of Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Certifications',
+      twDesc: 'Certifications and accreditations of Jitendra Sharma.',
+    },
+    blog: {
+      title: 'Jitendra Sharma | Blog',
+      desc: 'Technical articles and insights by Jitendra Sharma — software engineering, cloud infrastructure, network security, and AI operations.',
+      ogTitle: 'Jitendra Sharma | Blog',
+      ogDesc: 'Technical articles and insights by Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Blog',
+      twDesc: 'Technical articles and insights by Jitendra Sharma.',
+    },
+    learning: {
+      title: 'Jitendra Sharma | Learning',
+      desc: 'Personal knowledge base of Jitendra Sharma — curated notes, active labs, course completions, and technical research.',
+      ogTitle: 'Jitendra Sharma | Learning',
+      ogDesc: 'Personal knowledge base of Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Learning',
+      twDesc: 'Personal knowledge base of Jitendra Sharma.',
+    },
+    contact: {
+      title: 'Jitendra Sharma | Contact',
+      desc: 'Get in touch with Jitendra Sharma — open to software development, IT infrastructure, cloud/networking projects, and technical consulting.',
+      ogTitle: 'Jitendra Sharma | Contact',
+      ogDesc: 'Get in touch with Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Contact',
+      twDesc: 'Get in touch with Jitendra Sharma.',
+    },
+  };
+
+  function getRouteFromPath(path) {
+    const clean = path.replace(/\/+$/, '') || '/';
+    const segments = clean.split('/').filter(Boolean);
+    return segments.length === 0 ? 'home' : segments[0];
+  }
+
+  function updateSEO(route) {
+    const meta = ROUTE_META[route] || ROUTE_META.home;
+    const base = 'https://www.jitendra-sharma.com.np';
+    const url = route === 'home' ? base : `${base}/${route}`;
+
+    const byId = id => document.getElementById(id);
+    byId('pageTitle').textContent = meta.title;
+    byId('metaDesc').setAttribute('content', meta.desc);
+    byId('ogUrl').setAttribute('content', url);
+    byId('ogTitle').setAttribute('content', meta.ogTitle);
+    byId('ogDesc').setAttribute('content', meta.ogDesc);
+    byId('twTitle').setAttribute('content', meta.twTitle);
+    byId('twDesc').setAttribute('content', meta.twDesc);
+    byId('canonicalUrl').setAttribute('href', url);
+  }
+
+  function setActiveNav(route) {
+    document.querySelectorAll('.nav-link').forEach(link => {
+      const linkRoute = link.getAttribute('data-route');
+      if (linkRoute === route) {
+        link.classList.add('route-active');
+      } else {
+        link.classList.remove('route-active');
+      }
+    });
+  }
+
+  function renderRouteContent(route) {
+    switch (route) {
+      case 'about':
+        renderExperience('pageAboutTimeline', true);
+        renderEducation('pageAboutEducation');
+        break;
+      case 'projects':
+        renderProjects('all', 'projectsPageGrid', true);
+        break;
+      case 'experience':
+        renderExperience('pageExperienceTimeline', true);
+        break;
+      case 'skills':
+        renderSkillPillars('pageSkillsDashboard', true);
+        break;
+      case 'certifications':
+        renderCertifications('pageCertsGallery', true);
+        break;
+      case 'blog':
+        renderBlogPosts('pageBlogGrid', true);
+        break;
+      case 'learning':
+        renderLearningCourses('pageLearningDashboard', true);
+        break;
+    }
+  }
+
+  function renderRoute(route, fromDirectUrl = false) {
+    document.querySelectorAll('[data-route="home"]').forEach(el => {
+      if (route === 'home') {
+        el.classList.remove('route-hidden');
+      } else {
+        el.classList.add('route-hidden');
+      }
+    });
+
+    document.querySelectorAll('.route-section').forEach(section => {
+      const sectionRoute = section.getAttribute('data-route');
+      if (sectionRoute === route) {
+        section.classList.add('route-active');
+      } else {
+        section.classList.remove('route-active');
+      }
+    });
+
+    setActiveNav(route);
+    updateSEO(route);
+    renderRouteContent(route);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
+    // Fix URL bar for direct URL access via GitHub Pages 404 fallback
+    if (fromDirectUrl) {
+      const url = route === 'home' ? '/' : `/${route}`;
+      history.replaceState(null, '', url);
+    }
+  }
+
+  function navigateTo(route) {
+    const url = route === 'home' ? '/' : `/${route}`;
+    history.pushState(null, '', url);
+    renderRoute(route);
+  }
+
+  function initRouter() {
+    document.addEventListener('click', e => {
+      const link = e.target.closest('a[data-route]');
+      if (!link) return;
+      const route = link.getAttribute('data-route');
+      if (route) {
+        e.preventDefault();
+
+        const hamburger = document.getElementById('hamburger');
+        const mobileOverlay = document.getElementById('mobileOverlay');
+        if (hamburger && mobileOverlay) {
+          hamburger.classList.remove('active');
+          mobileOverlay.classList.remove('active');
+          document.body.style.overflow = '';
+        }
+
+        // Close any open modals
+        const caseStudyModal = document.getElementById('caseStudyModal');
+        const blogModal = document.getElementById('blogArticleModal');
+        const certModal = document.getElementById('certPreviewModal');
+        if (caseStudyModal) caseStudyModal.classList.remove('active');
+        if (blogModal) blogModal.classList.remove('active');
+        if (certModal) certModal.classList.remove('active');
+        document.body.style.overflow = '';
+
+        navigateTo(route);
+      }
+    });
+
+    window.addEventListener('popstate', () => {
+      renderRoute(getRouteFromPath(window.location.pathname));
+    });
+
+    // Handle direct URL access via GitHub Pages 404 fallback (sessionStorage set by 404.html)
+    const storedRoute = sessionStorage.getItem('portfolio_initial_route');
+    if (storedRoute) {
+      sessionStorage.removeItem('portfolio_initial_route');
+      renderRoute(getRouteFromPath(storedRoute), true);
+    } else {
+      renderRoute(getRouteFromPath(window.location.pathname));
+    }
   }
 
   // ==========================================================================
@@ -1320,6 +1770,7 @@
       });
     }
     initTabs();
+    initRouter();
     initTheme();
     initNavigation();
     renderProjects('all');
@@ -1327,6 +1778,7 @@
     initCaseStudyModal();
     fetchGitHubData();
     initContactForm();
+    initContactPageForm();
     initBlogModal();
 
     // Admin-managed sections: paint immediately from localStorage / defaults,
