@@ -1313,6 +1313,12 @@
     });
   }
   document.addEventListener('DOMContentLoaded', () => {
+    const loader = document.getElementById('pageLoader');
+    if (loader) {
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => loader.classList.add('loaded'), 220);
+      });
+    }
     initTabs();
     initTheme();
     initNavigation();

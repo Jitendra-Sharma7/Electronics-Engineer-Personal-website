@@ -93,6 +93,9 @@
 </head>
 
 <body>
+  <div class="page-loader" id="pageLoader" aria-label="Loading portfolio">
+    <div class="page-loader-mark">JS</div>
+  </div>
 
   <!-- ======================================================================
        1. Sticky Navigation Header
@@ -242,31 +245,11 @@
                 <span class="hud-val">99.99% Uptime</span>
               </div>
             </div>
-
-            <!-- HUD Card 2: Cloud -->
-            <div class="hud-pill hud-pill-2">
-              <div class="hud-icon"><i class="fas fa-cloud"></i></div>
-              <div class="hud-meta">
-                <span class="hud-label">Cloud Infra</span>
-                <span class="hud-val">AWS / Linux</span>
-              </div>
-            </div>
-
-            <!-- HUD Card 3: AI -->
             <div class="hud-pill hud-pill-3">
               <div class="hud-icon"><i class="fas fa-brain"></i></div>
               <div class="hud-meta">
                 <span class="hud-label">AI Engineering</span>
                 <span class="hud-val">ML Pipelines</span>
-              </div>
-            </div>
-
-            <!-- HUD Card 4: Security -->
-            <div class="hud-pill hud-pill-4">
-              <div class="hud-icon"><i class="fas fa-shield-halved"></i></div>
-              <div class="hud-meta">
-                <span class="hud-label">Cyber Defense</span>
-                <span class="hud-val">Hardened Security</span>
               </div>
             </div>
           </div>
@@ -1387,6 +1370,15 @@
   <script src="admin/firebase-config.js"></script>
 
   <!-- Core Script -->
+  <script type="module">
+    import { animate, inView } from 'https://cdn.jsdelivr.net/npm/motion@12.23.24/+esm';
+
+    animate('.hero-left', { opacity: [0, 1], y: [18, 0] }, { duration: 0.65, easing: 'ease-out' });
+    animate('.hero-visual-card', { opacity: [0, 1], scale: [0.98, 1] }, { duration: 0.75, delay: 0.08, easing: 'ease-out' });
+    inView('.bento-card, .section-header, .project-card-standard, .project-card-featured, .timeline-item', ({ target }) => {
+      animate(target, { opacity: [0, 1], y: [16, 0] }, { duration: 0.45, easing: 'ease-out' });
+    });
+  </script>
   <script src="script.js"></script>
 </body>
 
