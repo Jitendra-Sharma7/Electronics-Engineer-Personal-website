@@ -1881,6 +1881,14 @@ ul, ol {
   .github-metrics-row {
     grid-template-columns: repeat(2, 1fr);
   }
+  .about-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  .about-portrait-wrap {
+    max-width: 440px;
+    margin: 0 auto;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1932,6 +1940,33 @@ ul, ol {
   .timeline-marker {
     left: 9px;
   }
+  .about-hero-intro h1 {
+    font-size: clamp(1.8rem, 8vw, 2.5rem);
+  }
+  .about-hero-intro .about-lead {
+    font-size: 1rem;
+  }
+  .about-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .about-hero-actions .btn {
+    width: 100%;
+  }
+  .route-timeline {
+    padding-left: 40px;
+  }
+  .route-timeline::before {
+    left: 18px;
+  }
+  .route-timeline-marker {
+    left: 6px;
+    width: 22px;
+    height: 22px;
+  }
+  .route-timeline-content {
+    padding: 20px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -1948,250 +1983,34 @@ ul, ol {
   .bento-card {
     padding: 22px;
   }
-}
-
-/* ==========================================================================
-   Tabbed Interface Styles
-   ========================================================================== */
-
-.tab-panels {
-  width: 100%;
-}
-
-/* Tab Triggers - Desktop Nav */
-.nav-link.tab-trigger {
-  background: none;
-  border: none;
-  color: var(--text-secondary);
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  cursor: pointer;
-  transition: color var(--transition-fast), background var(--transition-fast);
-  border-radius: var(--radius-sm);
-  position: relative;
-}
-
-.nav-link.tab-trigger:hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.nav-link.tab-trigger.active,
-.nav-link.tab-trigger[aria-selected="true"] {
-  color: var(--accent-primary);
-  background: rgba(var(--accent-primary-rgb), 0.12);
-}
-
-.nav-link.tab-trigger.active::after,
-.nav-link.tab-trigger[aria-selected="true"]::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 24px;
-  height: 2px;
-  background: var(--accent-primary);
-  border-radius: 2px;
-}
-
-/* Tab Triggers - Mobile Nav */
-.mobile-nav-links .tab-trigger {
-  width: 100%;
-  text-align: left;
-  padding: 1rem 1.25rem;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  margin-bottom: 8px;
-  color: var(--text-secondary);
-  transition: all var(--transition-fast);
-}
-
-.mobile-nav-links .tab-trigger:hover {
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.mobile-nav-links .tab-trigger.active,
-.mobile-nav-links .tab-trigger[aria-selected="true"] {
-  background: rgba(var(--accent-primary-rgb), 0.15);
-  border-color: var(--accent-primary);
-  color: var(--accent-primary);
-}
-
-/* Tab Panels */
-.tab-panel {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(20px);
-  transition: opacity 0.3s ease, visibility 0.3s ease, transform 0.3s ease;
-  position: absolute;
-  width: 100%;
-  pointer-events: none;
-}
-
-.tab-panel.active {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-  position: relative;
-  pointer-events: auto;
-}
-
-/* Hero section as first tab - special handling */
-.tab-panel.hero-section {
-  position: relative;
-}
-
-.tab-panel[hidden] {
-  display: none !important;
-}
-
-/* Ensure sections inside tab panels render correctly */
-.tab-panel .section {
-  opacity: 1;
-}
-
-/* Footer tab triggers */
-.footer .tab-trigger {
-  font-size: 0.85rem;
-  padding: 0.25rem 0.5rem;
-  color: var(--text-muted);
-}
-
-.footer .tab-trigger:hover {
-  color: var(--accent-primary);
-}
-
-.footer .tab-trigger.active {
-  color: var(--accent-primary);
-}
-
-/* Compact tab content: consistent spacing between section headers and details */
-.section {
-  padding: 64px 0;
-}
-
-.section-header {
-  margin-bottom: 36px;
-}
-
-.section-kicker {
-  margin-bottom: 10px;
-}
-
-.section-title {
-  margin-bottom: 10px;
-}
-
-.bento-grid,
-.projects-bento-grid {
-  gap: 16px;
-}
-
-.bento-card,
-.skill-pillar-group,
-.github-overview-card,
-.blog-card,
-.contact-form-card {
-  padding: 24px;
-}
-
-.about-main-header,
-.about-pillars-grid,
-.github-overview-card,
-.contact-info-column,
-.form-group {
-  margin-bottom: 0;
-}
-
-.about-main-header {
-  margin-bottom: 16px;
-}
-
-.about-main-desc {
-  line-height: 1.55;
-  margin-bottom: 10px;
-}
-
-.about-pillars-grid,
-.project-filter-bar {
-  margin-top: 12px;
-}
-
-.about-bento-side,
-.about-stat-row,
-.skills-pillars-container,
-.contact-info-column {
-  gap: 16px;
-}
-
-.skill-pillar-header {
-  margin-bottom: 14px;
-}
-
-.skills-cards-subgrid,
-.github-metrics-row {
-  gap: 12px;
-}
-
-.tech-ecosystem-card {
-  gap: 6px;
-  padding: 14px 16px;
-}
-
-.blog-card-actions,
-.form-status-msg {
-  margin-top: 12px;
-}
-
-.blog-grid {
-  gap: 16px;
-}
-
-.contact-grid {
-  gap: 24px;
-}
-
-.form-group {
-  margin-bottom: 14px;
-}
-
-.form-label {
-  margin-bottom: 6px;
-}
-
-.case-study-body {
-  gap: 18px;
-  padding: 24px;
-}
-
-.case-study-text {
-  margin-bottom: 10px;
-}
-
-@media (max-width: 768px) {
-  .section {
-    padding: 48px 0;
+  .about-hero-intro h1 {
+    font-size: 1.6rem;
   }
-
-  .section-header {
-    margin-bottom: 28px;
+  .about-hero-intro .about-role {
+    font-size: 0.95rem;
   }
-
-  .bento-card,
-  .skill-pillar-group,
-  .github-overview-card,
-  .blog-card,
-  .contact-form-card {
-    padding: 20px;
+  .about-hero-intro .about-lead {
+    font-size: 0.9rem;
   }
-
-  .bento-grid,
-  .projects-bento-grid,
-  .blog-grid {
-    gap: 12px;
+  .route-timeline {
+    padding-left: 32px;
+  }
+  .route-timeline::before {
+    left: 14px;
+  }
+  .route-timeline-marker {
+    left: 2px;
+    width: 18px;
+    height: 18px;
+  }
+  .route-timeline-content {
+    padding: 16px;
+  }
+  .route-timeline-role {
+    font-size: 1rem;
+  }
+  .route-timeline-desc {
+    font-size: 0.88rem;
   }
 }
 
@@ -2893,3 +2712,4 @@ ul, ol {
     scroll-behavior: auto !important;
   }
 }
+

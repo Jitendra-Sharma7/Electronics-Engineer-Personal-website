@@ -1698,70 +1698,6 @@
       renderRoute(getRouteFromPath(window.location.pathname));
     }
   }
-
-  // ==========================================================================
-  // 11. Tab Switching Logic
-  // ==========================================================================
-  function initTabs() {
-    const tabTriggers = document.querySelectorAll('.tab-trigger');
-    const tabPanels = document.querySelectorAll('.tab-panel');
-
-    if (!tabTriggers.length || !tabPanels.length) return;
-
-    function activateTab(tabId) {
-      // Update triggers
-      tabTriggers.forEach(trigger => {
-        const isActive = trigger.getAttribute('data-tab') === tabId;
-        trigger.setAttribute('aria-selected', isActive);
-        trigger.classList.toggle('active', isActive);
-      });
-
-      // Update panels
-      tabPanels.forEach(panel => {
-        const isActive = panel.getAttribute('id') === `panel-${tabId}`;
-        if (isActive) {
-          panel.hidden = false;
-          // Force reflow for animation
-          requestAnimationFrame(() => panel.classList.add('active'));
-        } else {
-          panel.classList.remove('active');
-          // Wait for animation to finish before hiding
-          setTimeout(() => {
-            if (!panel.classList.contains('active')) panel.hidden = true;
-          }, 300);
-        }
-      });
-
-      // Scroll to top when switching tabs
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-
-      // Update URL hash without scrolling
-      history.replaceState(null, '', `#${tabId}`);
-    }
-
-    // Click handlers
-    tabTriggers.forEach(trigger => {
-      trigger.addEventListener('click', () => {
-        const tabId = trigger.getAttribute('data-tab');
-        if (tabId) activateTab(tabId);
-      });
-    });
-
-    // Handle initial hash
-    const hash = window.location.hash.slice(1);
-    const validTabs = ['home', 'about', 'projects', 'experience', 'skills', 'certifications', 'blog', 'learning', 'contact'];
-    if (hash && validTabs.includes(hash)) {
-      activateTab(hash);
-    } else {
-      activateTab('home');
-    }
-
-    // Handle browser back/forward
-    window.addEventListener('hashchange', () => {
-      const hash = window.location.hash.slice(1);
-      if (validTabs.includes(hash)) activateTab(hash);
-    });
-  }
   document.addEventListener('DOMContentLoaded', () => {
     const loader = document.getElementById('pageLoader');
     if (loader) {
@@ -1769,7 +1705,6 @@
         window.setTimeout(() => loader.classList.add('loaded'), 220);
       });
     }
-    initTabs();
     initRouter();
     initTheme();
     initNavigation();
