@@ -1680,7 +1680,7 @@
   }
 
   function renderRoute(route, fromDirectUrl = false) {
-    document.querySelectorAll('[data-route="home"]').forEach(el => {
+    document.querySelectorAll('section[data-route="home"]').forEach(el => {
       if (route === 'home') {
         el.classList.remove('route-hidden');
       } else {
