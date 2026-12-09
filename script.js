@@ -1058,8 +1058,48 @@
       return;
     }
 
+    const isAboutTimeline = containerId === 'pageAboutTimeline';
+
     wrap.innerHTML = items.map(item => {
       const tags = splitList(item.tags).map(t => `<span class="tech-tag">${esc(t)}</span>`).join('');
+      const achievements = Array.isArray(item.achievements) ? item.achievements : [];
+
+      if (isAboutTimeline) {
+        const isCurrent = /present/i.test(item.duration || '');
+        const highlightsHtml = achievements.length > 0
+          ? `<ul class="about-exp-highlights">${achievements.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`
+          : '';
+        return `
+          <article class="about-exp-item${isCurrent ? ' is-current' : ''}">
+            <div class="about-exp-node" aria-hidden="true">
+              <i class="${esc(item.icon || 'fas fa-building')}"></i>
+            </div>
+            <div class="about-exp-card">
+              <div class="about-exp-head">
+                <div class="about-exp-title-group">
+                  <h3 class="about-exp-role">${esc(item.role)}</h3>
+                  <div class="about-exp-company">
+                    <span class="about-exp-company-icon" aria-hidden="true"><i class="${esc(item.icon || 'fas fa-building')}"></i></span>
+                    <span>${esc(item.company)}</span>
+                  </div>
+                </div>
+                ${item.duration ? `
+                  <div class="about-exp-meta">
+                    <span class="about-exp-period${isCurrent ? ' is-current' : ''}">
+                      ${isCurrent ? '<span class="about-exp-live-dot" aria-hidden="true"></span>' : '<i class="far fa-calendar-alt" aria-hidden="true"></i>'}
+                      ${esc(item.duration)}
+                    </span>
+                  </div>
+                ` : ''}
+              </div>
+              ${item.description ? `<p class="about-exp-desc">${esc(item.description)}</p>` : ''}
+              ${highlightsHtml}
+              ${tags ? `<div class="about-exp-tags">${tags}</div>` : ''}
+            </div>
+          </article>
+        `;
+      }
+
       if (useRouteClasses) {
         return `
           <div class="route-timeline-item">
@@ -1219,7 +1259,33 @@
       return;
     }
 
+    const isAboutEducation = containerId === 'pageAboutEducation';
+
     grid.innerHTML = items.map(item => {
+      if (isAboutEducation) {
+        return `
+          <article class="about-edu-card">
+            <div class="about-edu-top">
+              <div class="about-edu-icon" aria-hidden="true">
+                <i class="${esc(item.icon || 'fas fa-graduation-cap')}"></i>
+              </div>
+              <div class="about-edu-meta">
+                ${item.level ? `<span class="about-edu-level">${esc(item.level)}</span>` : ''}
+                ${item.period ? `<span class="about-edu-period"><i class="far fa-calendar-alt" aria-hidden="true"></i> ${esc(item.period)}</span>` : ''}
+              </div>
+            </div>
+            <div class="about-edu-body">
+              <h3 class="about-edu-degree">${esc(item.degree)}</h3>
+              <div class="about-edu-institution">
+                <i class="fas fa-university" aria-hidden="true"></i>
+                <span>${esc(item.institution)}</span>
+              </div>
+              ${item.description ? `<p class="about-edu-desc">${esc(item.description)}</p>` : ''}
+            </div>
+          </article>
+        `;
+      }
+
       const isSecondary = item.accent === 'secondary';
       const iconBg = isSecondary ? 'rgba(99,102,241,0.15)' : 'rgba(var(--accent-primary-rgb),0.15)';
       const iconColor = isSecondary ? 'var(--accent-secondary)' : 'var(--accent-primary)';
