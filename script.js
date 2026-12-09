@@ -1058,13 +1058,13 @@
       return;
     }
 
-    const isAboutTimeline = containerId === 'pageAboutTimeline';
+    const isModernTimeline = containerId === 'pageAboutTimeline' || containerId === 'pageExperienceTimeline';
 
     wrap.innerHTML = items.map(item => {
       const tags = splitList(item.tags).map(t => `<span class="tech-tag">${esc(t)}</span>`).join('');
       const achievements = Array.isArray(item.achievements) ? item.achievements : [];
 
-      if (isAboutTimeline) {
+      if (isModernTimeline) {
         const isCurrent = /present/i.test(item.duration || '');
         const highlightsHtml = achievements.length > 0
           ? `<ul class="about-exp-highlights">${achievements.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`
@@ -1577,20 +1577,12 @@
       twDesc: 'Featured projects and engineering showcase by Jitendra Sharma.',
     },
     experience: {
-      title: 'Jitendra Sharma | Experience',
-      desc: 'Professional experience of Jitendra Sharma — verified chronological history from enterprise IT management to software engineering.',
-      ogTitle: 'Jitendra Sharma | Experience',
-      ogDesc: 'Professional experience of Jitendra Sharma — enterprise IT to software engineering.',
-      twTitle: 'Jitendra Sharma | Experience',
-      twDesc: 'Professional experience of Jitendra Sharma — enterprise IT to software engineering.',
-    },
-    skills: {
-      title: 'Jitendra Sharma | Skills',
-      desc: 'Technical capabilities and tooling of Jitendra Sharma — software, infrastructure, security, AI, and electronics.',
-      ogTitle: 'Jitendra Sharma | Skills',
-      ogDesc: 'Technical capabilities and tooling of Jitendra Sharma.',
-      twTitle: 'Jitendra Sharma | Skills',
-      twDesc: 'Technical capabilities and tooling of Jitendra Sharma.',
+      title: 'Jitendra Sharma | Experience & Skills',
+      desc: 'Professional experience and technical skills of Jitendra Sharma — verified chronological history, software engineering, cloud infrastructure, cybersecurity, AI, and electronics.',
+      ogTitle: 'Jitendra Sharma | Experience & Skills',
+      ogDesc: 'Professional experience and technical skills of Jitendra Sharma.',
+      twTitle: 'Jitendra Sharma | Experience & Skills',
+      twDesc: 'Professional experience and technical skills of Jitendra Sharma.',
     },
     certifications: {
       title: 'Jitendra Sharma | Certifications',
@@ -1629,7 +1621,8 @@
   function getRouteFromPath(path) {
     const clean = path.replace(/\/+$/, '') || '/';
     const segments = clean.split('/').filter(Boolean);
-    return segments.length === 0 ? 'home' : segments[0];
+    if (segments.length === 0) return 'home';
+    return segments[0] === 'skills' ? 'experience' : segments[0];
   }
 
   function updateSEO(route) {
@@ -1670,9 +1663,7 @@
         break;
       case 'experience':
         renderExperience('pageExperienceTimeline', true);
-        break;
-      case 'skills':
-        renderSkillPillars('pageSkillsDashboard', true);
+        renderSkillPillars('pageExperienceSkills', false);
         break;
       case 'certifications':
         renderCertifications('pageCertsGallery', true);
