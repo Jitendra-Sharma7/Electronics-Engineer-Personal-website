@@ -1646,8 +1646,10 @@
       const linkRoute = link.getAttribute('data-route');
       if (linkRoute === route) {
         link.classList.add('route-active');
+        link.setAttribute('aria-current', 'page');
       } else {
         link.classList.remove('route-active');
+        link.removeAttribute('aria-current');
       }
     });
   }
@@ -1699,6 +1701,11 @@
     updateSEO(route);
     renderRouteContent(route);
     window.scrollTo({ top: 0, behavior: 'auto' });
+
+    const navbar = document.getElementById('navbar');
+    if (navbar) {
+      navbar.classList.toggle('scrolled', window.scrollY > 40);
+    }
 
     // Fix URL bar for direct URL access via GitHub Pages 404 fallback
     if (fromDirectUrl) {
