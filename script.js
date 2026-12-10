@@ -1248,6 +1248,23 @@
     });
   }
 
+  function bindCertPreviewCards(grid, items, selector) {
+    grid.querySelectorAll(selector).forEach(card => {
+      const open = e => {
+        if (e.target.closest('a')) return;
+        const cert = items.find(c => c.id === card.getAttribute('data-cert-id'));
+        if (cert) openCertPreviewModal(cert);
+      };
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open(e);
+        }
+      });
+    });
+  }
+
   function renderCertifications(containerId = null, useRouteClasses = false) {
     const grid = document.getElementById(containerId || 'certificationsGrid');
     if (!grid) return;
@@ -1262,7 +1279,7 @@
       initCertPreviewModal();
       grid.innerHTML = items.map(item => {
         const imageHtml = item.image
-          ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate">`
+          ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate" loading="lazy">`
           : `<div class="img-placeholder">${esc(item.name)}</div>`;
         const verifyHtml = item.link
           ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm cert-preview-btn"><i class="fas fa-link"></i> Verify</a>`
@@ -1284,45 +1301,44 @@
         `;
       }).join('');
 
-      grid.querySelectorAll('.cert-page-card').forEach(card => {
-        const open = e => {
-          if (e.target.closest('a')) return;
-          const cert = items.find(c => c.id === card.getAttribute('data-cert-id'));
-          if (cert) openCertPreviewModal(cert);
-        };
-        card.addEventListener('click', open);
-        card.addEventListener('keydown', e => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            open(e);
-          }
-        });
-      });
+      bindCertPreviewCards(grid, items, '.cert-page-card');
       return;
     }
 
+    initCertPreviewModal();
     grid.innerHTML = items.map(item => {
-      const title = item.link
-        ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="cert-title" style="text-decoration:none;">${esc(item.name)}</a>`
-        : `<h3 class="cert-title">${esc(item.name)}</h3>`;
+      const imageHtml = item.image
+        ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate" loading="lazy">`
+        : `<div class="img-placeholder">${esc(item.name)}</div>`;
+      const credentialHtml = item.credentialId
+        ? `<p class="cert-id"><span>Credential ID</span><strong>${esc(item.credentialId)}</strong></p>`
+        : '';
+      const verifyHtml = item.link
+        ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="cert-verify-link"><i class="fas fa-link"></i> Verify credential</a>`
+        : '';
 
       return `
-        <div class="cert-card">
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;">
+        <article class="cert-card cert-home-card" data-cert-id="${esc(item.id)}" role="button" tabindex="0" aria-label="Preview ${esc(item.name)} certificate" style="cursor:pointer;">
+          <div class="cert-card-media cert-home-media">${imageHtml}</div>
+          <div class="cert-card-content">
+            <div class="cert-card-top">
               <span class="badge">${esc(item.category || 'Certification')}</span>
-              <span style="font-family:var(--font-mono); font-size:0.8rem; color:var(--text-muted);">${esc(item.year || 'Verified')}</span>
+              <span class="cert-date">${esc(item.year || 'Verified')}</span>
             </div>
-            ${title}
+            <h3 class="cert-title">${esc(item.name)}</h3>
             <p class="cert-issuer">${esc(item.issuer)}</p>
+            ${credentialHtml}
+            ${verifyHtml}
           </div>
-          <div style="display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--border-subtle); padding-top:14px; font-size:0.85rem;">
-            <span style="color:var(--text-muted);"><i class="fas fa-award" style="color:var(--accent-primary); margin-right:6px;"></i>Certified</span>
-            <span style="color:var(--accent-primary); font-weight:600;">${esc(item.status || 'Active')}</span>
+          <div class="cert-card-foot">
+            <span><i class="fas fa-award" style="color:var(--accent-primary); margin-right:6px;"></i>Certified</span>
+            <span class="cert-status">${esc(item.status || 'Active')}</span>
           </div>
-        </div>
+        </article>
       `;
     }).join('');
+
+    bindCertPreviewCards(grid, items, '.cert-home-card');
   }
 
   function renderEducation(containerId = null) {
