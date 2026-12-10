@@ -132,11 +132,72 @@
   ];
 
   const certifications = [
-    { id: "cert-cyber-threat", name: "Cyber Threat Management", issuer: "Cisco Networking Academy / Professional Credentials", category: "Security", year: "Verified", status: "Active", link: "" },
-    { id: "cert-ai-associate", name: "AI Engineer for Data Scientists Associate", issuer: "Professional Accreditation", category: "Artificial Intelligence", year: "Verified", status: "Active", link: "" },
-    { id: "cert-data-analyst", name: "Data Analyst Associate", issuer: "Data Science & Analytical Workflows", category: "Analytics", year: "Verified", status: "Active", link: "" },
-    { id: "cert-hardware", name: "Computer Hardware Basics", issuer: "Systems Architecture & Provisioning", category: "Hardware", year: "Verified", status: "Active", link: "" },
-    { id: "cert-db-designer", name: "Database Designer", issuer: "Relational Systems & Schema Architecture", category: "Database", year: "Verified", status: "Active", link: "" }
+    {
+      id: "cert-data-scientist",
+      name: "Associate Data Scientist",
+      issuer: "DataCamp",
+      category: "Data Science",
+      year: "Sep 2026",
+      status: "Verified",
+      credentialId: "DSA0011946606967",
+      image: "images/certificates/associate-data-scientist.jpg",
+      link: ""
+    },
+    {
+      id: "cert-db-designer",
+      name: "Database Design",
+      issuer: "DataCamp",
+      category: "Database",
+      year: "Aug 2026",
+      status: "Verified",
+      credentialId: "#CPE0699639385982",
+      image: "images/certificates/database-design.jpg",
+      link: ""
+    },
+    {
+      id: "cert-data-analyst",
+      name: "Associate Data Analyst",
+      issuer: "DataCamp",
+      category: "Analytics",
+      year: "Aug 2026",
+      status: "Verified",
+      credentialId: "DAA0011057800603",
+      image: "images/certificates/associate-data-analyst.jpg",
+      link: ""
+    },
+    {
+      id: "cert-ai-associate",
+      name: "AI Engineer for Data Scientists Associate",
+      issuer: "DataCamp",
+      category: "Artificial Intelligence",
+      year: "Aug 2026",
+      status: "Verified",
+      credentialId: "AEDS0016376684404",
+      image: "images/certificates/ai-engineer-for-data-scientists-associate.jpg",
+      link: ""
+    },
+    {
+      id: "cert-cyber-threat",
+      name: "Cyber Threat Management",
+      issuer: "Cisco Networking Academy",
+      category: "Security",
+      year: "Jun 2026",
+      status: "Verified",
+      credentialId: "d775080c-d1fa-4648-80e7-d3bfe2d87205",
+      image: "images/certificates/cyber-threat-management.jpg",
+      link: ""
+    },
+    {
+      id: "cert-hardware",
+      name: "Computer Hardware Basics",
+      issuer: "Cisco Networking Academy",
+      category: "Hardware",
+      year: "Jun 2026",
+      status: "Verified",
+      credentialId: "30068a81-7386-4f23-9474-e042d183fd1d",
+      image: "images/certificates/computer-hardware-basics.jpg",
+      link: ""
+    }
   ];
 
   const education = [

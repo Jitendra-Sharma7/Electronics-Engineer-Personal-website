@@ -1188,6 +1188,66 @@
     }).join('');
   }
 
+  let certModalInitialized = false;
+
+  function openCertPreviewModal(item) {
+    const modal = document.getElementById('certPreviewModal');
+    if (!modal || !item) return;
+
+    const titleEl = document.getElementById('certModalTitle');
+    const issuerEl = document.getElementById('certModalIssuer');
+    const imageWrap = document.getElementById('certModalImageWrap');
+    const metaEl = document.getElementById('certModalMeta');
+    const verifyBtn = document.getElementById('certModalVerifyBtn');
+
+    if (titleEl) titleEl.textContent = item.name || 'Certificate';
+    if (issuerEl) issuerEl.textContent = item.issuer || '';
+    if (imageWrap) {
+      imageWrap.innerHTML = item.image
+        ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate">`
+        : `<div class="img-placeholder">${esc(item.name)}</div>`;
+    }
+    if (metaEl) {
+      const parts = [item.year || 'Verified'];
+      if (item.credentialId) parts.push(`Credential ID: ${item.credentialId}`);
+      metaEl.textContent = parts.join(' • ');
+    }
+    if (verifyBtn) {
+      if (item.link) {
+        verifyBtn.href = item.link;
+        verifyBtn.style.display = 'inline-block';
+      } else {
+        verifyBtn.style.display = 'none';
+      }
+    }
+
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function initCertPreviewModal() {
+    if (certModalInitialized) return;
+    const modal = document.getElementById('certPreviewModal');
+    const closeBtn = document.getElementById('certModalClose');
+    if (!modal) return;
+
+    certModalInitialized = true;
+    const closeModal = () => {
+      modal.classList.remove('active');
+      document.body.style.overflow = '';
+    };
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modal.classList.contains('active')) {
+        closeModal();
+      }
+    });
+  }
+
   function renderCertifications(containerId = null, useRouteClasses = false) {
     const grid = document.getElementById(containerId || 'certificationsGrid');
     if (!grid) return;
@@ -1199,6 +1259,7 @@
     }
 
     if (useRouteClasses) {
+      initCertPreviewModal();
       grid.innerHTML = items.map(item => {
         const imageHtml = item.image
           ? `<img src="${esc(item.image)}" alt="${esc(item.name)} certificate">`
@@ -1207,7 +1268,7 @@
           ? `<a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm cert-preview-btn"><i class="fas fa-link"></i> Verify</a>`
           : '';
         return `
-          <div class="cert-page-card">
+          <div class="cert-page-card" data-cert-id="${esc(item.id)}" role="button" tabindex="0" aria-label="Preview ${esc(item.name)} certificate" style="cursor:pointer;">
             <div class="cert-card-media">${imageHtml}</div>
             <div class="cert-card-body">
               <span class="cert-card-category">${esc(item.category || 'Certification')}</span>
@@ -1215,13 +1276,28 @@
               <p class="cert-card-issuer">${esc(item.issuer)}</p>
               <div class="cert-card-meta">
                 <span>${esc(item.year || 'Verified')}</span>
-                <span>${esc(item.status || 'Active')}</span>
+                <span>${esc(item.credentialId ? `ID: ${item.credentialId}` : (item.status || 'Active'))}</span>
               </div>
               ${verifyHtml}
             </div>
           </div>
         `;
       }).join('');
+
+      grid.querySelectorAll('.cert-page-card').forEach(card => {
+        const open = e => {
+          if (e.target.closest('a')) return;
+          const cert = items.find(c => c.id === card.getAttribute('data-cert-id'));
+          if (cert) openCertPreviewModal(cert);
+        };
+        card.addEventListener('click', open);
+        card.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            open(e);
+          }
+        });
+      });
       return;
     }
 
