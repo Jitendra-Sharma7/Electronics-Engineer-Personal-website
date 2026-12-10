@@ -487,6 +487,32 @@
                   <input type="text" id="certificate-link-input" placeholder="https://...">
                 </div>
               </div>
+              <div class="form-group" style="margin-bottom:16px;">
+                <label>Credential ID</label>
+                <input type="text" id="certificate-credential-input" placeholder="e.g. DSA0011946606967">
+              </div>
+              <div class="form-group" style="margin-bottom:16px;">
+                <label for="certificate-image-file">Certificate Image</label>
+                <div class="cert-image-editor">
+                  <div class="cert-image-preview" id="certificate-image-preview">
+                    <img id="certificate-image-preview-img" alt="Certificate preview" hidden>
+                    <div class="cert-image-preview-empty" id="certificate-image-preview-empty">
+                      <i class="fas fa-image" aria-hidden="true"></i>
+                      <span>No image selected</span>
+                    </div>
+                  </div>
+                  <div class="cert-image-controls">
+                    <input type="file" id="certificate-image-file" accept="image/jpeg,image/png,image/webp,image/avif">
+                    <p class="cert-image-status" id="certificate-image-status" role="status" aria-live="polite">No image selected.</p>
+                    <label for="certificate-image-input">Or image URL / site path</label>
+                    <input type="text" id="certificate-image-input" placeholder="https://... or images/certificates/example.jpg">
+                    <button type="button" id="btn-remove-certificate-image" class="btn-remove-image" disabled>
+                      <i class="fas fa-trash"></i> Remove Image
+                    </button>
+                    <small>Upload a JPG, PNG, WebP, or AVIF image (max 10 MB). Choose a file or enter a URL — the preview updates immediately.</small>
+                  </div>
+                </div>
+              </div>
               <div style="display:flex; gap:12px;">
                 <button type="button" id="btn-save-certificate-item" class="btn-save">Save Certificate</button>
                 <button type="button" id="btn-cancel-certificate-item" class="btn-logout" style="width:auto; padding:12px 24px;">Cancel</button>
@@ -692,6 +718,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="site-defaults.js"></script>
   <script src="firebase-config.js"></script>
   <script src="admin.js"></script>

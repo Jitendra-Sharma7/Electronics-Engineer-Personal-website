@@ -27,11 +27,13 @@ const firebaseConfig = {
 try {
     firebase.initializeApp(firebaseConfig);
     window.db = firebase.firestore();
+    window.storage = typeof firebase.storage === 'function' ? firebase.storage() : null;
     // firebase-auth-compat.js is only loaded by the admin panel. On the public
     // site this stays null and no authentication code path is ever reached.
     window.auth = typeof firebase.auth === 'function' ? firebase.auth() : null;
 } catch (e) {
     console.error('Firebase failed to initialize:', e);
     window.db = null;
+    window.storage = null;
     window.auth = null;
 }

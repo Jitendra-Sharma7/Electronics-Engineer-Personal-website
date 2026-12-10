@@ -348,7 +348,7 @@
     return record;
   }
 
-  function saveFromEditor(cfg) {
+  async function saveFromEditor(cfg) {
     const items = readItems(cfg.key, cfg.fallback);
     const indexField = $(cfg.indexId);
     const index = indexField ? parseInt(indexField.value, 10) : -1;
@@ -357,7 +357,7 @@
       .filter(f => f.required)
       .find(f => {
         const input = $(f.el);
-        return input && !input.value.trim();
+        return input && input.type !== 'file' && !input.value.trim();
       });
 
     if (missing) {
@@ -367,16 +367,40 @@
       return;
     }
 
+    const existing = index >= 0 && index < items.length ? items[index] : null;
     const record = readEditorValues(cfg, items, index);
+    const saveBtn = cfg.saveBtnId ? $(cfg.saveBtnId) : null;
+    const originalLabel = saveBtn ? saveBtn.innerHTML : '';
 
-    if (index >= 0 && index < items.length) {
-      items[index] = record;
-    } else {
-      items.unshift(record);
+    try {
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+      }
+
+      // Collections can do async preparation before persistence (for example,
+      // uploading a certificate image and replacing the local form value with
+      // its hosted URL).
+      if (cfg.prepareRecord) await cfg.prepareRecord(record, existing);
+
+      if (index >= 0 && index < items.length) {
+        items[index] = record;
+      } else {
+        items.unshift(record);
+      }
+
+      // Persist first so the re-render below reads the new records back.
+      persist(cfg.key, items, { successMessage: `${cfg.label} ${index >= 0 ? 'updated' : 'added'}.` });
+    } catch (err) {
+      console.error(`Failed to save ${cfg.label}:`, err);
+      toast((err && err.message) || `${cfg.label} could not be saved.`, 'error');
+      return;
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.innerHTML = originalLabel;
+      }
     }
-
-    // Persist first so the re-render below reads the new records back.
-    persist(cfg.key, items, { successMessage: `${cfg.label} ${index >= 0 ? 'updated' : 'added'}.` });
 
     renderCollection(cfg);
     updateStats();
@@ -390,6 +414,252 @@
       institution: 'Institution', degree: 'Degree', content: 'Content'
     };
     return names[prop] || 'This field';
+  }
+
+  // ==========================================================================
+  // Certificate Image Upload
+  // ==========================================================================
+  const CERTIFICATE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+  const CERTIFICATE_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+  let certificateImageFile = null;
+  let certificateImageObjectUrl = '';
+  let certificateImageRemoved = false;
+
+  function formatFileSize(bytes) {
+    if (!bytes) return '0 B';
+    const units = ['B', 'KB', 'MB'];
+    const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+  }
+
+  function resolveCertificateImageSrc(src) {
+    const value = String(src || '').trim();
+    if (!value || /^(data:|blob:|https?:\/\/|\/)/i.test(value)) return value;
+    return `../${value.replace(/^\.\//, '')}`;
+  }
+
+  function setCertificateImageStatus(message, isError = false) {
+    const el = $('certificate-image-status');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle('error', isError);
+  }
+
+  function setCertificateImagePreview(src) {
+    const img = $('certificate-image-preview-img');
+    const empty = $('certificate-image-preview-empty');
+    const removeBtn = $('btn-remove-certificate-image');
+    if (!img || !empty) return;
+    if (src) {
+      img.src = src;
+      img.hidden = false;
+      empty.hidden = true;
+    } else {
+      img.removeAttribute('src');
+      img.hidden = true;
+      empty.hidden = false;
+    }
+    if (removeBtn) removeBtn.disabled = !src && !certificateImageFile;
+  }
+
+  function clearCertificateImageObjectUrl() {
+    if (certificateImageObjectUrl.startsWith('blob:')) URL.revokeObjectURL(certificateImageObjectUrl);
+    certificateImageObjectUrl = '';
+  }
+
+  function resetCertificateImageEditor(item) {
+    certificateImageFile = null;
+    certificateImageRemoved = false;
+    clearCertificateImageObjectUrl();
+    const fileInput = $('certificate-image-file');
+    if (fileInput) fileInput.value = '';
+    const currentImage = item && item.image ? String(item.image) : '';
+    setCertificateImagePreview(resolveCertificateImageSrc(currentImage));
+    setCertificateImageStatus(currentImage
+      ? 'Current image is saved. Choose a new file to replace it, or press Remove Image.'
+      : 'No image selected. Choose a file or paste an image URL.');
+  }
+
+  function handleCertificateImageFile(file) {
+    if (!file) return;
+    if (!CERTIFICATE_IMAGE_TYPES.has(file.type)) {
+      setCertificateImageStatus('Please choose a JPG, PNG, WebP, or AVIF image.', true);
+      toast('Certificate image must be JPG, PNG, WebP, or AVIF.', 'error');
+      return;
+    }
+    if (file.size > CERTIFICATE_IMAGE_MAX_BYTES) {
+      setCertificateImageStatus(`“${file.name}” is larger than the 10 MB limit.`, true);
+      toast('Certificate image must be 10 MB or smaller.', 'error');
+      return;
+    }
+
+    clearCertificateImageObjectUrl();
+    certificateImageFile = file;
+    certificateImageRemoved = false;
+    certificateImageObjectUrl = URL.createObjectURL(file);
+    const urlInput = $('certificate-image-input');
+    if (urlInput) urlInput.value = '';
+    setCertificateImagePreview(certificateImageObjectUrl);
+    setCertificateImageStatus(`${file.name} • ${formatFileSize(file.size)} • ready to upload when you save.`);
+  }
+
+  function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('The selected image could not be read.'));
+      img.src = src;
+    });
+  }
+
+  function drawCertificateImage(img, maxSide) {
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  async function optimizeCertificateImage(file) {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await loadImageElement(objectUrl);
+      const attempts = [
+        { maxSide: 1800, quality: 0.86 },
+        { maxSide: 1800, quality: 0.76 },
+        { maxSide: 1400, quality: 0.78 },
+        { maxSide: 1200, quality: 0.72 },
+        { maxSide: 950, quality: 0.68 }
+      ];
+      let smallest = '';
+      for (const attempt of attempts) {
+        smallest = drawCertificateImage(img, attempt.maxSide).toDataURL('image/jpeg', attempt.quality);
+        if (smallest.length <= 450000) return smallest;
+      }
+      if (smallest.length <= 650000) return smallest;
+      throw new Error('This image is too large to embed safely. Publish storage.rules or choose a smaller certificate image.');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  async function uploadCertificateImageToStorage(file, record) {
+    if (!window.storage) throw new Error('Firebase Storage is not loaded in this browser.');
+    if (!window.auth || !window.auth.currentUser) throw new Error('Your admin session has expired. Please sign in again.');
+
+    const type = file.type || 'image/jpeg';
+    const extensionMatch = String(file.name || '').match(/\.([a-z0-9]+)$/i);
+    const extension = (extensionMatch ? extensionMatch[1] : type.split('/')[1] || 'jpg')
+      .toLowerCase().replace('jpeg', 'jpg').replace('svg', 'img');
+    const baseName = slug(String(file.name || 'certificate').replace(/\.[^.]+$/, ''), 'certificate');
+    const path = `certificates/${record.id}/${Date.now()}-${baseName}.${extension}`;
+    const ref = window.storage.ref(path);
+
+    return new Promise((resolve, reject) => {
+      const task = ref.put(file, {
+        contentType: type,
+        cacheControl: 'public,max-age=31536000,immutable'
+      });
+      task.on('state_changed',
+        snapshot => {
+          const percent = snapshot.totalBytes
+            ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+            : 0;
+          setCertificateImageStatus(`Uploading certificate image... ${percent}%`);
+        },
+        reject,
+        async () => {
+          try {
+            resolve({ url: await ref.getDownloadURL(), path });
+          } catch (err) {
+            reject(err);
+          }
+        });
+    });
+  }
+
+  async function prepareCertificateRecord(record) {
+    if (certificateImageRemoved && !certificateImageFile) {
+      record.image = '';
+      record.imagePath = '';
+      return;
+    }
+    if (!certificateImageFile) return;
+
+    const file = certificateImageFile;
+    setCertificateImageStatus(`Uploading ${file.name}...`);
+    try {
+      const uploaded = await uploadCertificateImageToStorage(file, record);
+      record.image = uploaded.url;
+      record.imagePath = uploaded.path;
+      setCertificateImageStatus(`Uploaded ${file.name}.`);
+    } catch (storageErr) {
+      console.warn('Certificate Storage upload failed; embedding a compressed image instead.', storageErr);
+      setCertificateImageStatus('Cloud upload unavailable — creating an optimized embedded copy...');
+      record.image = await optimizeCertificateImage(file);
+      record.imagePath = '';
+      toast('Storage upload unavailable. A compressed embedded image will be saved; publish storage.rules for cloud uploads.', 'warning');
+    }
+  }
+
+  function initCertificateImageUpload() {
+    const fileInput = $('certificate-image-file');
+    const urlInput = $('certificate-image-input');
+    const removeBtn = $('btn-remove-certificate-image');
+    const previewImg = $('certificate-image-preview-img');
+
+    if (previewImg) {
+      previewImg.addEventListener('error', () => {
+        if (certificateImageFile) return;
+        previewImg.hidden = true;
+        const empty = $('certificate-image-preview-empty');
+        if (empty) empty.hidden = false;
+        setCertificateImageStatus('The saved image could not be previewed here, but its URL/path has been retained.', true);
+      });
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        handleCertificateImageFile(fileInput.files && fileInput.files[0] ? fileInput.files[0] : null);
+      });
+    }
+
+    if (urlInput) {
+      urlInput.addEventListener('input', () => {
+        const value = urlInput.value.trim();
+        if (!value) {
+          certificateImageFile = null;
+          certificateImageRemoved = true;
+          clearCertificateImageObjectUrl();
+          if (fileInput) fileInput.value = '';
+          setCertificateImagePreview('');
+          setCertificateImageStatus('The certificate image will be removed when you save.');
+          return;
+        }
+        certificateImageFile = null;
+        certificateImageRemoved = false;
+        clearCertificateImageObjectUrl();
+        if (fileInput) fileInput.value = '';
+        setCertificateImagePreview(resolveCertificateImageSrc(value));
+        setCertificateImageStatus('Using the image URL/path entered above.');
+      });
+    }
+
+    if (removeBtn) {
+      removeBtn.addEventListener('click', () => {
+        certificateImageFile = null;
+        certificateImageRemoved = true;
+        clearCertificateImageObjectUrl();
+        if (fileInput) fileInput.value = '';
+        if (urlInput) urlInput.value = '';
+        setCertificateImagePreview('');
+        setCertificateImageStatus('The certificate image will be removed when you save.');
+      });
+    }
   }
 
   function renderCollection(cfg) {
@@ -409,9 +679,13 @@
         .map(b => `<span class="item-tag">${esc(b)}</span>`).join('');
       const meta = (view.meta || []).filter(Boolean)
         .map(m => `<span class="item-meta">${esc(m)}</span>`).join('');
+      const thumb = view.thumbnail
+        ? `<img class="admin-item-thumb" src="${esc(view.thumbnail)}" alt="" loading="lazy">`
+        : '';
 
       return `
         <div class="admin-item-card">
+          ${thumb}
           <div class="admin-item-info">
             <h4>${esc(view.title)}${(view.badge) ? ` <span class="badge" style="font-size:0.75rem; margin-left:8px;">${esc(view.badge)}</span>` : ''}</h4>
             ${view.subtitle ? `<p>${esc(view.subtitle)}</p>` : ''}
@@ -551,24 +825,43 @@
       titleId: 'certificate-form-title',
       idPrefix: 'cert',
       titleProp: 'name',
+      beforeOpen(cfg, index) {
+        const items = readItems(cfg.key, cfg.fallback);
+        resetCertificateImageEditor(index >= 0 ? items[index] : null);
+      },
+      prepareRecord: prepareCertificateRecord,
       fields: [
         { el: 'certificate-name-input', prop: 'name', required: true },
         { el: 'certificate-issuer-input', prop: 'issuer', required: true },
         { el: 'certificate-category-input', prop: 'category' },
         { el: 'certificate-year-input', prop: 'year' },
         { el: 'certificate-status-select', prop: 'status' },
-        { el: 'certificate-link-input', prop: 'link' }
+        { el: 'certificate-link-input', prop: 'link' },
+        { el: 'certificate-credential-input', prop: 'credentialId' },
+        { el: 'certificate-image-input', prop: 'image' }
       ],
-      normalize(record) {
+      normalize(record, existing) {
         if (!record.status) record.status = 'Active';
         if (!record.category) record.category = 'General';
+        if (certificateImageRemoved && !certificateImageFile) {
+          record.image = '';
+          record.imagePath = '';
+        } else if (!record.image && existing && existing.image) {
+          record.image = existing.image;
+          record.imagePath = existing.imagePath || '';
+        } else if (existing && record.image === existing.image) {
+          record.imagePath = existing.imagePath || '';
+        } else if (!certificateImageFile && record.image) {
+          record.imagePath = '';
+        }
       },
       summary(item) {
         return {
           title: item.name,
           badge: item.category,
           subtitle: item.issuer,
-          meta: [item.year, item.status]
+          thumbnail: resolveCertificateImageSrc(item.image),
+          meta: [item.year, item.status, item.image ? 'Image attached' : 'No image']
         };
       }
     });
@@ -1492,6 +1785,7 @@
 
     initTabs();
     registerAllCollections();
+    initCertificateImageUpload();
     initSkillsManager();
     initPersonalInfo();
     initBackupRestore();

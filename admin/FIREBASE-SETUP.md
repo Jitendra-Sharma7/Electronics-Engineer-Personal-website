@@ -43,6 +43,20 @@ Changing the administrator address means editing `ADMIN_EMAIL` inside
 
 ---
 
+## 2a. Publish the Storage security rules (certificate uploads)
+
+Certificate image uploads are stored in Firebase Storage under
+`certificates/`. If prompted, choose **Get started** under
+**Build → Storage** first. Then copy `storage.rules` from the repository root into
+**Storage → Rules → Publish**. The rules let the public read certificate
+images while allowing uploads only from the signed-in administrator account,
+for image files up to 10 MB.
+
+If these rules have not been published yet, the admin panel falls back to a
+compressed embedded image so saving still works locally.
+
+---
+
 ## 3. Restrict the API key (recommended)
 
 The values in `admin/firebase-config.js` are a Firebase **web app
@@ -60,9 +74,10 @@ used server-side. What makes an exposed web key harmless is restriction:
      - `http://localhost:*/*` (local testing only — remove before going live
        if you never test locally)
    - **API restrictions → Restrict key**:
-     - `Identity Toolkit API` (sign-in)
-     - `Cloud Firestore API` (content read/write)
-     - `Firebase Rules API` (rule evaluation)
+      - `Identity Toolkit API` (sign-in)
+      - `Cloud Firestore API` (content read/write)
+      - `Cloud Storage API` (certificate image uploads/reads)
+      - `Firebase Rules API` (rule evaluation)
 4. Save. Requests from any other origin then fail, which is the point.
 
 Never place a service account JSON, private key, or admin credential in
