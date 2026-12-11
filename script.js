@@ -1423,103 +1423,338 @@
     `;
   }
 
+  let blogSearchQuery = '';
+  let currentBlogSlug = '';
+
+  function makeBlogSlug(value, fallback = 'article') {
+    const generated = String(value || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return generated || fallback;
+  }
+
+  function getBlogSlug(post) {
+    return String((post && post.slug) || '').trim() || makeBlogSlug(post && post.title);
+  }
+
+  function isPublishedBlogPost(post) {
+    return !post || !post.status || String(post.status).toLowerCase() !== 'draft';
+  }
+
+  function getBlogTimestamp(post) {
+    const parsed = Date.parse((post && (post.publishedAt || post.date || post.createdAt)) || '');
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function visibleBlogPosts() {
+    const posts = readCollection('blog_items');
+    return (Array.isArray(posts) ? posts : [])
+      .map((post, index) => ({ post, index }))
+      .filter(({ post }) => isPublishedBlogPost(post))
+      .sort((a, b) => {
+        const featuredDiff = Number(!!b.post.featured) - Number(!!a.post.featured);
+        if (featuredDiff !== 0) return featuredDiff;
+        const dateDiff = getBlogTimestamp(b.post) - getBlogTimestamp(a.post);
+        return dateDiff !== 0 ? dateDiff : a.index - b.index;
+      })
+      .map(({ post }) => post);
+  }
+
+  function safeBlogUrl(url) {
+    const value = String(url || '').trim();
+    if (!value) return '';
+    if (value.startsWith('#') || value.startsWith('/')) return value;
+    if (/^[a-z0-9._~/-]+(?:[?#][^\s]*)?$/i.test(value) && !value.includes(':')) return value;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function getBlogTags(post) {
+    if (Array.isArray(post && post.tags)) return post.tags.map(t => String(t).trim()).filter(Boolean);
+    return String((post && post.tags) || '').split(',').map(t => t.trim()).filter(Boolean);
+  }
+
+  function stripBlogMarkdown(markdown) {
+    return String(markdown || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[#>*_`]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function getBlogExcerpt(post) {
+    const body = String((post && post.content) || '');
+    const excerpt = String((post && post.excerpt) || '').trim()
+      || (body ? `${body.slice(0, 140).trim()}...` : '');
+    return stripBlogMarkdown(excerpt);
+  }
+
+  function getBlogPermalinkBySlug(slugValue) {
+    const base = window.location.href.split('#')[0];
+    return `${base}#${makeBlogSlug(slugValue)}`;
+  }
+
+  async function copyBlogPermalink(slugValue) {
+    const url = getBlogPermalinkBySlug(slugValue);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        return true;
+      }
+    } catch (e) { /* fall back to the textarea copy method below */ }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = url;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (e) {
+      copied = false;
+    }
+    textarea.remove();
+    return copied;
+  }
+
+  function bindBlogCardActions(grid) {
+    grid.querySelectorAll('.read-article-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const slugValue = btn.getAttribute('data-article-slug');
+        const idx = parseInt(btn.getAttribute('data-article-idx'), 10);
+        const posts = visibleBlogPosts();
+        const post = posts.find(p => getBlogSlug(p) === slugValue) || posts[idx];
+        if (post) openBlogArticlePost(post);
+      });
+    });
+
+    grid.querySelectorAll('[data-copy-blog-link]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const copied = await copyBlogPermalink(btn.getAttribute('data-copy-blog-link'));
+        const label = btn.querySelector('span');
+        const original = label ? label.textContent : '';
+        if (label) label.textContent = copied ? 'Copied!' : 'Copy Link';
+        btn.disabled = true;
+        window.setTimeout(() => {
+          btn.disabled = false;
+          if (label) label.textContent = original;
+        }, 1600);
+      });
+    });
+  }
+
   function renderBlogPosts(containerId = null, useRouteClasses = false) {
     const blogGrid = document.getElementById(containerId || 'blogPostsGrid');
     if (!blogGrid) return;
 
-    const posts = readCollection('blog_items');
-    if (posts.length === 0) {
-      blogGrid.innerHTML = blogEmptyState();
-      return;
-    }
+    const allPosts = visibleBlogPosts();
 
     if (useRouteClasses) {
-      blogGrid.innerHTML = posts.map((p, idx) => {
-        const body = String(p.content || '');
-        const excerpt = p.excerpt || (body ? `${body.slice(0, 120).trim()}...` : '');
-        const imageHtml = p.image
-          ? `<img src="${esc(p.image)}" alt="${esc(p.title)}">`
-          : `<div class="img-placeholder">${esc(p.title)}</div>`;
+      const filteredPosts = blogSearchQuery
+        ? allPosts.filter(post => [post.title, post.category, post.author, post.excerpt, post.content, getBlogTags(post).join(' '), post.date]
+          .join(' ')
+          .toLowerCase()
+          .includes(blogSearchQuery))
+        : allPosts;
+
+      const countEl = document.getElementById('blogPageCount');
+      if (countEl) {
+        countEl.textContent = allPosts.length
+          ? (blogSearchQuery ? `${filteredPosts.length} of ${allPosts.length} article(s)` : `${filteredPosts.length} article(s)`)
+          : '';
+      }
+      const emptyEl = document.getElementById('pageBlogEmpty');
+      if (emptyEl) emptyEl.style.display = allPosts.length === 0 ? '' : 'none';
+
+      if (allPosts.length === 0) {
+        blogGrid.innerHTML = '';
+        return;
+      }
+      if (filteredPosts.length === 0) {
+        blogGrid.innerHTML = '<p class="section-empty-note">No articles match your search. Try a different keyword.</p>';
+        return;
+      }
+
+      blogGrid.innerHTML = filteredPosts.map(post => {
+        const slugValue = getBlogSlug(post);
+        const imageHtml = post.image
+          ? `<img src="${esc(post.image)}" alt="${esc(post.imageAlt || post.title)}" loading="lazy">`
+          : `<div class="img-placeholder">${esc(post.title)}</div>`;
+        const featuredHtml = post.featured
+          ? `<span class="blog-featured-badge"><i class="fas fa-star"></i> Featured</span>`
+          : '';
+        const tags = getBlogTags(post);
+        const tagsHtml = tags.length
+          ? `<div class="blog-tags">${tags.slice(0, 4).map(tag => `<span class="blog-tag">${esc(tag)}</span>`).join('')}</div>`
+          : '';
+        const externalUrl = safeBlogUrl(post.link);
+        const externalLabel = String(post.linkLabel || 'Reference').trim() || 'Reference';
+        const externalHtml = externalUrl
+          ? `<a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer" class="project-action-link" aria-label="${esc(externalLabel)}"><span>${esc(externalLabel)}</span><i class="fas fa-external-link-alt"></i></a>`
+          : '';
+
         return `
-          <article class="blog-page-card">
-            <div class="blog-page-media">${imageHtml}</div>
+          <article class="blog-page-card" data-blog-slug="${esc(slugValue)}">
+            <div class="blog-page-media">${imageHtml}${featuredHtml}</div>
             <div class="blog-page-body">
-              <span class="blog-page-category">${esc(p.category || 'Engineering')}</span>
-              <h3 class="blog-page-title">${esc(p.title)}</h3>
-              <p class="blog-page-excerpt">${esc(excerpt)}</p>
+              <span class="blog-page-category">${esc(post.category || 'Engineering')}</span>
+              <h3 class="blog-page-title">${esc(post.title)}</h3>
+              <p class="blog-page-excerpt">${esc(getBlogExcerpt(post))}</p>
+              ${tagsHtml}
               <div class="blog-page-footer">
-                <span>${esc(p.date || 'Recent Article')}</span>
-                <span style="color:var(--accent-primary); font-weight:600;"><i class="fas fa-book-reader" style="margin-right:4px;"></i>${esc(p.readTime || '5 min read')}</span>
+                <span>${esc(post.date || 'Recent Article')}</span>
+                <span style="color:var(--accent-primary); font-weight:600;"><i class="fas fa-book-reader" style="margin-right:4px;"></i>${esc(post.readTime || '5 min read')}</span>
               </div>
-              <button type="button" class="project-action-link read-article-btn" data-article-idx="${idx}" style="margin-top:12px; width:100%; justify-content:center;">
-                <span>${body ? 'Read Article' : 'Preview Summary'}</span>
-                <i class="fas fa-arrow-right"></i>
-              </button>
+              <div class="blog-card-actions">
+                <button type="button" class="project-action-link read-article-btn" data-article-slug="${esc(slugValue)}" style="flex:1; justify-content:center;">
+                  <span>${post.content ? 'Read Article' : 'Preview Summary'}</span>
+                  <i class="fas fa-arrow-right"></i>
+                </button>
+                ${externalHtml}
+                <button type="button" class="project-action-link" data-copy-blog-link="${esc(slugValue)}" aria-label="Copy link to ${esc(post.title)}">
+                  <span>Copy Link</span><i class="fas fa-link"></i>
+                </button>
+              </div>
+              ${post.author ? `<span class="blog-author">By ${esc(post.author)}</span>` : ''}
             </div>
           </article>
         `;
       }).join('');
-      blogGrid.querySelectorAll('.read-article-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          openBlogArticle(parseInt(btn.getAttribute('data-article-idx'), 10));
-        });
-      });
+      bindBlogCardActions(blogGrid);
       return;
     }
 
-    blogGrid.innerHTML = posts.map((p, idx) => {
-      const body = String(p.content || '');
-      const excerpt = p.excerpt || (body ? `${body.slice(0, 120).trim()}...` : '');
+    if (allPosts.length === 0) {
+      blogGrid.innerHTML = blogEmptyState();
+      return;
+    }
+
+    blogGrid.innerHTML = allPosts.map(post => {
+      const slugValue = getBlogSlug(post);
+      const mediaHtml = post.image
+        ? `<div class="blog-card-media"><img src="${esc(post.image)}" alt="${esc(post.imageAlt || post.title)}" loading="lazy">${post.featured ? '<span class="blog-featured-badge"><i class="fas fa-star"></i> Featured</span>' : ''}</div>`
+        : '';
+      const tags = getBlogTags(post);
+      const tagsHtml = tags.length
+        ? `<div class="blog-tags">${tags.slice(0, 4).map(tag => `<span class="blog-tag">${esc(tag)}</span>`).join('')}</div>`
+        : '';
+      const externalUrl = safeBlogUrl(post.link);
+      const externalLabel = String(post.linkLabel || 'Reference').trim() || 'Reference';
+      const externalHtml = externalUrl
+        ? `<a href="${esc(externalUrl)}" target="_blank" rel="noopener noreferrer" class="project-action-link"><span>${esc(externalLabel)}</span><i class="fas fa-external-link-alt"></i></a>`
+        : '';
+
       return `
-        <article class="blog-card">
+        <article class="blog-card" data-blog-slug="${esc(slugValue)}">
+          ${mediaHtml}
           <div>
-            <span class="badge" style="margin-bottom:12px;">${esc(p.category || 'Engineering')}</span>
-            <h3 style="font-family:var(--font-heading); font-size:1.25rem; margin-bottom:10px; color:var(--text-primary);">${esc(p.title)}</h3>
-            <p style="font-size:0.92rem; color:var(--text-secondary); line-height:1.6; margin-bottom:16px;">${esc(excerpt)}</p>
+            <div class="blog-card-top">
+              <span class="badge">${esc(post.category || 'Engineering')}</span>
+              ${!post.image && post.featured ? '<span class="blog-featured-inline"><i class="fas fa-star"></i> Featured</span>' : ''}
+            </div>
+            <h3 class="blog-card-title">${esc(post.title)}</h3>
+            <p class="blog-card-excerpt">${esc(getBlogExcerpt(post))}</p>
+            ${tagsHtml}
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border-subtle); padding-top:14px; font-size:0.82rem; color:var(--text-muted);">
-            <span>${esc(p.date || 'Recent Article')}</span>
-            <span style="color:var(--accent-primary); font-weight:600;"><i class="fas fa-book-reader" style="margin-right:4px;"></i>${esc(p.readTime || '5 min read')}</span>
+          <div class="blog-card-meta">
+            <span>${esc(post.date || 'Recent Article')}</span>
+            <span style="color:var(--accent-primary); font-weight:600;"><i class="fas fa-book-reader" style="margin-right:4px;"></i>${esc(post.readTime || '5 min read')}</span>
           </div>
+          ${post.author ? `<div class="blog-author">By ${esc(post.author)}</div>` : ''}
           <div class="blog-card-actions">
-            <button type="button" class="project-action-link read-article-btn" data-article-idx="${idx}">
-              <span>${body ? 'Read Article' : 'Preview Summary'}</span>
+            <button type="button" class="project-action-link read-article-btn" data-article-slug="${esc(slugValue)}">
+              <span>${post.content ? 'Read Article' : 'Preview Summary'}</span>
               <i class="fas fa-arrow-right"></i>
             </button>
-            ${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer" class="project-action-link" style="margin-left:16px;"><span>Reference</span><i class="fas fa-external-link-alt"></i></a>` : ''}
+            ${externalHtml}
+            <button type="button" class="project-action-link" data-copy-blog-link="${esc(slugValue)}" aria-label="Copy link to ${esc(post.title)}">
+              <span>Copy Link</span><i class="fas fa-link"></i>
+            </button>
           </div>
         </article>
       `;
     }).join('');
 
-    blogGrid.querySelectorAll('.read-article-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        openBlogArticle(parseInt(btn.getAttribute('data-article-idx'), 10));
-      });
-    });
+    bindBlogCardActions(blogGrid);
   }
 
-  /** Minimal markdown-ish formatter: escapes first, then applies safe markup. */
+  /** Minimal safe Markdown formatter: escapes first, then applies safe markup. */
   function formatArticleContent(text) {
-    const inline = value => esc(value)
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/(^|\s)\*([^*]+)\*/g, '$1<em>$2</em>');
+    const inline = value => {
+      let out = esc(value);
+
+      out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, url) => {
+        const safeUrl = safeBlogUrl(url.replace(/&amp;/g, '&'));
+        return safeUrl ? `<img src="${esc(safeUrl)}" alt="${alt}">` : alt;
+      });
+
+      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;([^\"]*?)&quot;)?\)/g, (match, label, url, title) => {
+        const safeUrl = safeBlogUrl(url.replace(/&amp;/g, '&'));
+        if (!safeUrl) return label;
+        const titleAttr = title ? ` title="${title}"` : '';
+        return `<a href="${esc(safeUrl)}"${titleAttr} target="_blank" rel="noopener noreferrer">${label}</a>`;
+      });
+
+      return out
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/(^|\s)\*([^*]+)\*/g, '$1<em>$2</em>');
+    };
 
     let html = '';
-    let inList = false;
+    let listType = '';
+    let inCodeBlock = false;
+    let codeLines = [];
+
     const closeList = () => {
-      if (inList) {
-        html += '</ul>';
-        inList = false;
+      if (listType) {
+        html += `</${listType}>`;
+        listType = '';
+      }
+    };
+    const flushCodeBlock = () => {
+      if (inCodeBlock) {
+        html += `<pre><code>${esc(codeLines.join('\n'))}</code></pre>`;
+        codeLines = [];
+        inCodeBlock = false;
       }
     };
 
     String(text || '').split(/\r?\n/).forEach(rawLine => {
       const line = rawLine.trim();
 
+      if (line.startsWith('```')) {
+        if (inCodeBlock) {
+          flushCodeBlock();
+        } else {
+          closeList();
+          inCodeBlock = true;
+          codeLines = [];
+        }
+        return;
+      }
+      if (inCodeBlock) {
+        codeLines.push(rawLine);
+        return;
+      }
       if (!line) {
         closeList();
+        return;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+        closeList();
+        html += '<hr>';
         return;
       }
 
@@ -1531,13 +1766,32 @@
         return;
       }
 
+      const quote = line.match(/^>\s?(.*)$/);
+      if (quote) {
+        closeList();
+        html += `<blockquote>${inline(quote[1])}</blockquote>`;
+        return;
+      }
+
       const bullet = line.match(/^[-*]\s+(.*)$/);
       if (bullet) {
-        if (!inList) {
+        if (listType !== 'ul') {
+          closeList();
           html += '<ul>';
-          inList = true;
+          listType = 'ul';
         }
         html += `<li>${inline(bullet[1])}</li>`;
+        return;
+      }
+
+      const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+      if (numbered) {
+        if (listType !== 'ol') {
+          closeList();
+          html += '<ol>';
+          listType = 'ol';
+        }
+        html += `<li>${inline(numbered[1])}</li>`;
         return;
       }
 
@@ -1545,25 +1799,87 @@
       html += `<p>${inline(line)}</p>`;
     });
 
+    flushCodeBlock();
     closeList();
     return html || '<p>Full text coming soon.</p>';
   }
 
-  function openBlogArticle(index) {
-    const posts = readCollection('blog_items');
-    const post = posts[index];
+  function openBlogArticlePost(post) {
     const modal = document.getElementById('blogArticleModal');
     if (!post || !modal) return;
 
-    document.getElementById('blogModalCategory').textContent = post.category || 'Engineering';
-    document.getElementById('blogModalTitle').textContent = post.title;
-    document.getElementById('blogModalDate').textContent = post.date || '';
-    document.getElementById('blogModalReadTime').textContent = post.readTime || '5 min read';
-    document.getElementById('blogModalExcerpt').textContent = post.excerpt || '';
-    document.getElementById('blogModalContent').innerHTML = formatArticleContent(post.content);
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value || '';
+    };
+
+    setText('blogModalCategory', post.category || 'Engineering');
+    setText('blogModalTitle', post.title);
+    setText('blogModalAuthor', post.author ? `By ${post.author}` : '');
+    setText('blogModalDate', post.date || '');
+    setText('blogModalReadTime', post.readTime || '5 min read');
+    setText('blogModalExcerpt', getBlogExcerpt(post));
+
+    const contentEl = document.getElementById('blogModalContent');
+    if (contentEl) contentEl.innerHTML = formatArticleContent(post.content);
+
+    const mediaEl = document.getElementById('blogModalMedia');
+    const imageEl = document.getElementById('blogModalImage');
+    if (mediaEl && imageEl) {
+      if (post.image) {
+        imageEl.src = post.image;
+        imageEl.alt = post.imageAlt || post.title || '';
+        mediaEl.hidden = false;
+      } else {
+        imageEl.removeAttribute('src');
+        imageEl.alt = '';
+        mediaEl.hidden = true;
+      }
+    }
+
+    const tagsEl = document.getElementById('blogModalTags');
+    if (tagsEl) {
+      const tags = getBlogTags(post);
+      tagsEl.innerHTML = tags.length
+        ? `<span class="blog-modal-tags-label">Tags</span>${tags.map(tag => `<span class="blog-tag">${esc(tag)}</span>`).join('')}`
+        : '';
+      tagsEl.hidden = tags.length === 0;
+    }
+
+    const linkEl = document.getElementById('blogModalLink');
+    const linkLabelEl = document.getElementById('blogModalLinkLabel');
+    const externalUrl = safeBlogUrl(post.link);
+    if (linkEl) {
+      linkEl.href = externalUrl || '#';
+      linkEl.hidden = !externalUrl;
+    }
+    if (linkLabelEl) linkLabelEl.textContent = String(post.linkLabel || 'Reference').trim() || 'Reference';
+
+    const copyBtn = document.getElementById('blogModalCopyLink');
+    if (copyBtn) copyBtn.setAttribute('data-copy-blog-link', getBlogSlug(post));
+
+    currentBlogSlug = getBlogSlug(post);
+    if (currentBlogSlug) {
+      history.replaceState(null, '', `#${currentBlogSlug}`);
+    }
 
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
+
+    const closeBtn = document.getElementById('blogModalClose');
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function openBlogArticle(index) {
+    const post = visibleBlogPosts()[index];
+    if (post) openBlogArticlePost(post);
+  }
+
+  function openBlogArticleFromHash() {
+    const slugValue = decodeURIComponent(window.location.hash.slice(1) || '');
+    if (!slugValue) return;
+    const post = visibleBlogPosts().find(p => getBlogSlug(p) === slugValue);
+    if (post) openBlogArticlePost(post);
   }
 
   function closeBlogArticle() {
@@ -1572,6 +1888,10 @@
       modal.classList.remove('active');
       document.body.style.overflow = '';
     }
+    if (currentBlogSlug && window.location.hash === `#${currentBlogSlug}`) {
+      history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+    currentBlogSlug = '';
   }
 
   function initBlogModal() {
@@ -1583,6 +1903,31 @@
 
     modal.addEventListener('click', e => {
       if (e.target === modal) closeBlogArticle();
+    });
+
+    const copyBtn = document.getElementById('blogModalCopyLink');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const slugValue = copyBtn.getAttribute('data-copy-blog-link') || currentBlogSlug;
+        const copied = await copyBlogPermalink(slugValue);
+        const label = copyBtn.querySelector('span');
+        const original = label ? label.textContent : '';
+        if (label) label.textContent = copied ? 'Copied!' : 'Copy Link';
+        copyBtn.disabled = true;
+        window.setTimeout(() => {
+          copyBtn.disabled = false;
+          if (label) label.textContent = original;
+        }, 1600);
+      });
+    }
+  }
+
+  function initBlogSearch() {
+    const searchInput = document.getElementById('blogPageSearch');
+    if (!searchInput) return;
+    searchInput.addEventListener('input', () => {
+      blogSearchQuery = searchInput.value.trim().toLowerCase();
+      renderBlogPosts('pageBlogGrid', true);
     });
   }
 
@@ -1871,14 +2216,17 @@
     initContactForm();
     initContactPageForm();
     initBlogModal();
+    initBlogSearch();
 
     // Admin-managed sections: paint immediately from localStorage / defaults,
     // then upgrade to cloud records saved from another device.
     renderManagedSections();
+    openBlogArticleFromHash();
     hydrateFromCloud().then(updated => {
       if (updated) {
         renderManagedSections();
         renderProjects('all');
+        openBlogArticleFromHash();
       }
     });
 

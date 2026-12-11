@@ -593,40 +593,135 @@
             <button type="button" id="btn-add-blog-post" class="btn-save" style="width:auto;"><i class="fas fa-plus"></i> Write New Post</button>
           </div>
 
-          <div id="blog-form-container" style="display:none; background:var(--surface-color); padding:24px; border-radius:10px; margin-bottom:24px; border:1px solid var(--border-color);">
-            <h4 style="margin-bottom:18px;" id="blog-form-title">Draft Article</h4>
-            <form class="admin-form" style="padding:0; box-shadow:none; background:transparent; max-width:100%;">
+          <div id="blog-form-container" class="blog-editor-shell" style="display:none;">
+            <h4 style="margin-bottom:18px;" id="blog-form-title">Write Article</h4>
+            <form class="admin-form blog-editor-form" style="padding:0; box-shadow:none; background:transparent; max-width:100%;">
               <input type="hidden" id="blog-item-index" value="-1">
+
               <div class="form-group">
-                <label>Article Title *</label>
-                <input type="text" id="blog-title-input" placeholder="e.g. Enterprise CRM Architecture with Role-Based Security" required>
+                <label for="blog-title-input">Article Title *</label>
+                <input type="text" id="blog-title-input" placeholder="e.g. Building Secure Enterprise CRM Architecture" required>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:16px;">
-                <div class="form-group">
-                  <label>Category</label>
-                  <input type="text" id="blog-category-input" placeholder="Software Development / AI / Cloud">
-                </div>
-                <div class="form-group">
-                  <label>Publication Date</label>
-                  <input type="text" id="blog-date-input" placeholder="September 2026">
-                </div>
-                <div class="form-group">
-                  <label>Read Time</label>
-                  <input type="text" id="blog-readtime-input" placeholder="5 min read">
-                </div>
-              </div>
+
               <div class="form-group" style="margin-bottom:16px;">
-                <label>Excerpt / Summary</label>
-                <textarea id="blog-excerpt-input" rows="2" placeholder="Brief 2-sentence summary..."></textarea>
+                <label for="blog-slug-input">URL Slug</label>
+                <input type="text" id="blog-slug-input" placeholder="building-secure-enterprise-crm-architecture">
+                <small class="field-hint" id="blog-permalink-preview">Permalink: /blog#building-secure-enterprise-crm-architecture</small>
               </div>
+
+              <div class="blog-form-row blog-form-row-meta">
+                <div class="form-group">
+                  <label for="blog-category-input">Category</label>
+                  <input type="text" id="blog-category-input" list="blog-category-suggestions" placeholder="Software Engineering">
+                  <datalist id="blog-category-suggestions">
+                    <option value="Software Engineering"></option>
+                    <option value="Cloud Infrastructure"></option>
+                    <option value="Cybersecurity"></option>
+                    <option value="AI &amp; Data"></option>
+                    <option value="Electronics &amp; IoT"></option>
+                    <option value="Career Insights"></option>
+                  </datalist>
+                </div>
+                <div class="form-group">
+                  <label for="blog-author-input">Author</label>
+                  <input type="text" id="blog-author-input" placeholder="Jitendra Sharma">
+                </div>
+                <div class="form-group">
+                  <label for="blog-status-select">Status</label>
+                  <select id="blog-status-select">
+                    <option value="Published">Published</option>
+                    <option value="Draft">Draft</option>
+                  </select>
+                </div>
+                <div class="form-group blog-featured-group">
+                  <label>Visibility</label>
+                  <label class="blog-featured-toggle" for="blog-featured-input">
+                    <input type="checkbox" id="blog-featured-input">
+                    <span><i class="fas fa-star" aria-hidden="true"></i> Featured article</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="blog-form-row">
+                <div class="form-group">
+                  <label for="blog-date-input">Publication Date</label>
+                  <input type="date" id="blog-date-input">
+                </div>
+                <div class="form-group">
+                  <label for="blog-readtime-input">Read Time</label>
+                  <input type="text" id="blog-readtime-input" placeholder="Auto-calculated from content">
+                  <small class="field-hint">Leave blank or keep typing content to auto-calculate.</small>
+                </div>
+              </div>
+
               <div class="form-group" style="margin-bottom:16px;">
-                <label>Content (Markdown / Text)</label>
-                <textarea id="blog-content-input" rows="8" placeholder="Write full article here..."></textarea>
+                <label for="blog-tags-input">Tags</label>
+                <input type="text" id="blog-tags-input" placeholder="React, Firebase, Security, Cloud">
+                <small class="field-hint">Separate tags with commas.</small>
               </div>
-              <div style="display:flex; gap:12px;">
+
+              <div class="form-group blog-image-group">
+                <label for="blog-image-file">Featured Image</label>
+                <div class="blog-image-editor">
+                  <div class="blog-image-preview" id="blog-image-preview">
+                    <img id="blog-image-preview-img" alt="Blog featured image preview" hidden>
+                    <div class="blog-image-preview-empty" id="blog-image-preview-empty">
+                      <i class="fas fa-image" aria-hidden="true"></i>
+                      <span>No featured image</span>
+                    </div>
+                  </div>
+                  <div class="blog-image-controls">
+                    <input type="file" id="blog-image-file" accept="image/jpeg,image/png,image/webp,image/avif">
+                    <p class="blog-image-status" id="blog-image-status" role="status" aria-live="polite">No image selected.</p>
+                    <label for="blog-image-input">Or image URL / site path</label>
+                    <input type="text" id="blog-image-input" placeholder="https://... or images/blog/example.jpg">
+                    <label for="blog-image-alt-input">Image Alt Text</label>
+                    <input type="text" id="blog-image-alt-input" placeholder="Describe the featured image for accessibility and SEO">
+                    <button type="button" id="btn-remove-blog-image" class="btn-remove-image" disabled>
+                      <i class="fas fa-trash"></i> Remove Image
+                    </button>
+                    <small>Upload a JPG, PNG, WebP, or AVIF image up to 10 MB. A 16:9 image works best.</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="blog-form-row">
+                <div class="form-group">
+                  <label for="blog-link-input">External / Reference Link</label>
+                  <input type="url" id="blog-link-input" placeholder="https://github.com/... or https://dev.to/...">
+                </div>
+                <div class="form-group">
+                  <label for="blog-link-label-input">Link Label</label>
+                  <input type="text" id="blog-link-label-input" placeholder="Reference / Source Code / Read on Dev.to">
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom:16px;">
+                <label for="blog-excerpt-input">Excerpt / Summary</label>
+                <textarea id="blog-excerpt-input" rows="3" maxlength="260" placeholder="A concise 1–2 sentence summary shown on article cards..."></textarea>
+                <small class="field-hint"><span id="blog-excerpt-count">0</span>/260 characters</small>
+              </div>
+
+              <div class="form-group" style="margin-bottom:16px;">
+                <label for="blog-content-input">Article Content</label>
+                <div class="blog-format-toolbar" aria-label="Markdown formatting tools">
+                  <button type="button" class="blog-format-btn" data-blog-format="heading" title="Insert heading"><i class="fas fa-heading"></i> Heading</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="bold" title="Insert bold text"><i class="fas fa-bold"></i> Bold</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="bullet" title="Insert bullet list"><i class="fas fa-list-ul"></i> List</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="numbered" title="Insert numbered list"><i class="fas fa-list-ol"></i> Numbered</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="quote" title="Insert quote"><i class="fas fa-quote-left"></i> Quote</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="code" title="Insert code block"><i class="fas fa-code"></i> Code</button>
+                  <button type="button" class="blog-format-btn" data-blog-format="link" title="Insert link"><i class="fas fa-link"></i> Link</button>
+                </div>
+                <textarea id="blog-content-input" rows="16" placeholder="Write your article here... Use ## for headings, - for bullets, **bold**, `code`, and [link text](https://example.com)."></textarea>
+                <small class="field-hint" id="blog-content-meta">0 words • 0 min read</small>
+              </div>
+
+              <div style="display:flex; gap:12px; flex-wrap:wrap;">
                 <button type="button" id="btn-save-blog-item" class="btn-save"><i class="fas fa-paper-plane"></i> Publish Post</button>
                 <button type="button" id="btn-cancel-blog-item" class="btn-logout" style="width:auto; padding:12px 24px;">Cancel</button>
               </div>
+              <small class="field-hint">Draft articles are saved in the admin panel only and stay hidden from the public blog.</small>
             </form>
           </div>
 

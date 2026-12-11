@@ -458,7 +458,8 @@
           <span class="project-category-tag" id="blogModalCategory">Article</span>
           <h2 class="project-title" id="blogModalTitle" style="margin-top:6px; margin-bottom:0;">Article Title</h2>
           <div
-            style="display:flex; gap:16px; margin-top:8px; font-size:0.82rem; color:var(--text-muted); font-family:var(--font-mono);">
+            style="display:flex; flex-wrap:wrap; gap:16px; margin-top:8px; font-size:0.82rem; color:var(--text-muted); font-family:var(--font-mono);">
+            <span id="blogModalAuthor"></span>
             <span id="blogModalDate"></span>
             <span id="blogModalReadTime"></span>
           </div>
@@ -469,8 +470,20 @@
       </div>
 
       <div class="case-study-body">
+        <figure class="blog-modal-media" id="blogModalMedia" hidden>
+          <img id="blogModalImage" alt="">
+        </figure>
         <p class="case-study-text" id="blogModalExcerpt"></p>
         <div class="blog-article-body" id="blogModalContent"></div>
+        <div class="blog-modal-tags" id="blogModalTags"></div>
+        <div class="blog-modal-actions">
+          <a href="#" id="blogModalLink" target="_blank" rel="noopener noreferrer" class="project-action-link" hidden>
+            <span id="blogModalLinkLabel">Reference</span><i class="fas fa-external-link-alt"></i>
+          </a>
+          <button type="button" id="blogModalCopyLink" class="project-action-link">
+            <span>Copy Link</span><i class="fas fa-link"></i>
+          </button>
+        </div>
       </div>
     </div>
   </div>

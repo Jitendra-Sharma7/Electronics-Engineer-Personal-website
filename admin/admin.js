@@ -302,13 +302,17 @@
     cfg.fields.forEach(f => {
       const input = $(f.el);
       if (!input) return;
-      if (f.type === 'tags') {
+      if (f.type === 'checkbox') {
+        input.checked = !!(item && item[f.prop]);
+      } else if (f.type === 'tags') {
         const raw = item ? item[f.prop] : '';
         input.value = Array.isArray(raw) ? raw.join(', ') : (raw || '');
       } else {
         input.value = item && item[f.prop] !== undefined ? item[f.prop] : '';
       }
     });
+
+    if (cfg.afterOpen) cfg.afterOpen(cfg, index, item);
 
     form.style.display = 'block';
     scrollToForm(form);
@@ -331,7 +335,9 @@
       const input = $(f.el);
       if (!input) return;
       let value = input.value;
-      if (f.type === 'tags') {
+      if (f.type === 'checkbox') {
+        record[f.prop] = !!input.checked;
+      } else if (f.type === 'tags') {
         record[f.prop] = splitTags(value);
       } else if (f.type === 'number') {
         record[f.prop] = Number(value) || 0;
@@ -662,6 +668,376 @@
     }
   }
 
+  // ==========================================================================
+  // Blog Article Editor (metadata, links, and featured-image upload)
+  // ==========================================================================
+  const BLOG_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+  let blogImageFile = null;
+  let blogImageObjectUrl = '';
+  let blogImageRemoved = false;
+  let blogSlugTouched = false;
+  let blogReadTimeTouched = false;
+
+  function resolveBlogImageSrc(src) {
+    return resolveCertificateImageSrc(src);
+  }
+
+  function parseBlogDateValue(value) {
+    if (!value) return null;
+    const text = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      const parsed = new Date(`${text}T12:00:00`);
+      return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function formatBlogDateInput(date) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  function formatBlogDisplayDate(date) {
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function getBlogDateInputValue(item) {
+    const parsed = parseBlogDateValue(item && (item.publishedAt || item.date || item.createdAt));
+    return parsed ? formatBlogDateInput(parsed) : formatBlogDateInput(new Date());
+  }
+
+  function uniqueBlogSlug(candidate, existingId) {
+    const base = slug(candidate, 'article');
+    const items = readItems('blog_items');
+    let unique = base;
+    let suffix = 2;
+    while (items.some(item => item.id !== existingId && (item.slug || slug(item.title, 'article')) === unique)) {
+      unique = `${base}-${suffix}`;
+      suffix += 1;
+    }
+    return unique;
+  }
+
+  function plainBlogText(markdown) {
+    return String(markdown || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[#>*_`~-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function validateBlogExternalLink(url) {
+    const value = String(url || '').trim();
+    if (!value) return '';
+    if (value.startsWith('#') || value.startsWith('/')) return value;
+    if (/^[a-z0-9._~/-]+(?:[?#][^\s]*)?$/i.test(value) && !value.includes(':')) return value;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.href;
+    } catch (e) { /* fall through to the validation error below */ }
+    throw new Error('External link must be a valid http(s) URL or a site-relative path.');
+  }
+
+  function setBlogImageStatus(message, isError = false) {
+    const el = $('blog-image-status');
+    if (!el) return;
+    el.textContent = message;
+    el.classList.toggle('error', isError);
+  }
+
+  function setBlogImagePreview(src) {
+    const img = $('blog-image-preview-img');
+    const empty = $('blog-image-preview-empty');
+    const removeBtn = $('btn-remove-blog-image');
+    if (!img || !empty) return;
+    if (src) {
+      img.src = src;
+      img.hidden = false;
+      empty.hidden = true;
+    } else {
+      img.removeAttribute('src');
+      img.hidden = true;
+      empty.hidden = false;
+    }
+    if (removeBtn) removeBtn.disabled = !src && !blogImageFile;
+  }
+
+  function clearBlogImageObjectUrl() {
+    if (blogImageObjectUrl.startsWith('blob:')) URL.revokeObjectURL(blogImageObjectUrl);
+    blogImageObjectUrl = '';
+  }
+
+  function resetBlogImageEditor(item) {
+    blogImageFile = null;
+    blogImageRemoved = false;
+    blogSlugTouched = !!(item && item.slug);
+    blogReadTimeTouched = false;
+    clearBlogImageObjectUrl();
+    const fileInput = $('blog-image-file');
+    if (fileInput) fileInput.value = '';
+    const dateInput = $('blog-date-input');
+    if (dateInput) dateInput.value = getBlogDateInputValue(item);
+    const currentImage = item && item.image ? String(item.image) : '';
+    setBlogImagePreview(resolveBlogImageSrc(currentImage));
+    setBlogImageStatus(currentImage
+      ? 'Current featured image is saved. Choose a new file to replace it, or press Remove Image.'
+      : 'No featured image selected. Choose a file or paste an image URL.');
+  }
+
+  function handleBlogImageFile(file) {
+    if (!file) return;
+    if (!CERTIFICATE_IMAGE_TYPES.has(file.type)) {
+      setBlogImageStatus('Please choose a JPG, PNG, WebP, or AVIF image.', true);
+      toast('Blog featured image must be JPG, PNG, WebP, or AVIF.', 'error');
+      return;
+    }
+    if (file.size > BLOG_IMAGE_MAX_BYTES) {
+      setBlogImageStatus(`“${file.name}” is larger than the 10 MB limit.`, true);
+      toast('Blog featured image must be 10 MB or smaller.', 'error');
+      return;
+    }
+    clearBlogImageObjectUrl();
+    blogImageFile = file;
+    blogImageRemoved = false;
+    blogImageObjectUrl = URL.createObjectURL(file);
+    const urlInput = $('blog-image-input');
+    if (urlInput) urlInput.value = '';
+    setBlogImagePreview(blogImageObjectUrl);
+    setBlogImageStatus(`${file.name} • ${formatFileSize(file.size)} • ready to upload when you save.`);
+  }
+
+  async function optimizeBlogImage(file) {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await loadImageElement(objectUrl);
+      const attempts = [
+        { maxSide: 1800, quality: 0.85 },
+        { maxSide: 1800, quality: 0.76 },
+        { maxSide: 1400, quality: 0.78 },
+        { maxSide: 1200, quality: 0.72 }
+      ];
+      let smallest = '';
+      for (const attempt of attempts) {
+        smallest = drawCertificateImage(img, attempt.maxSide).toDataURL('image/jpeg', attempt.quality);
+        if (smallest.length <= 500000) return smallest;
+      }
+      if (smallest.length <= 700000) return smallest;
+      throw new Error('This featured image is too large to embed safely. Publish storage.rules or choose a smaller image.');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  async function uploadBlogImageToStorage(file, record) {
+    if (!window.storage) throw new Error('Firebase Storage is not loaded in this browser.');
+    if (!window.auth || !window.auth.currentUser) throw new Error('Your admin session has expired. Please sign in again.');
+
+    const type = file.type || 'image/jpeg';
+    const extensionMatch = String(file.name || '').match(/\.([a-z0-9]+)$/i);
+    const extension = (extensionMatch ? extensionMatch[1] : type.split('/')[1] || 'jpg')
+      .toLowerCase().replace('jpeg', 'jpg').replace('svg', 'img');
+    const baseName = slug(String(file.name || 'blog-image').replace(/\.[^.]+$/, ''), slug(record.title || record.id, 'blog-image'));
+    const path = `blog-images/${record.id}/${Date.now()}-${baseName}.${extension}`;
+    const ref = window.storage.ref(path);
+
+    return new Promise((resolve, reject) => {
+      const task = ref.put(file, {
+        contentType: type,
+        cacheControl: 'public,max-age=31536000,immutable'
+      });
+      task.on('state_changed',
+        snapshot => {
+          const percent = snapshot.totalBytes
+            ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+            : 0;
+          setBlogImageStatus(`Uploading featured image... ${percent}%`);
+        },
+        reject,
+        async () => {
+          try {
+            resolve({ url: await ref.getDownloadURL(), path });
+          } catch (err) {
+            reject(err);
+          }
+        });
+    });
+  }
+
+  async function prepareBlogRecord(record) {
+    record.link = validateBlogExternalLink(record.link);
+    record.linkLabel = String(record.linkLabel || '').trim() || (record.link ? 'Reference' : '');
+
+    if (blogImageRemoved && !blogImageFile) {
+      record.image = '';
+      record.imagePath = '';
+      return;
+    }
+    if (!blogImageFile) return;
+
+    const file = blogImageFile;
+    setBlogImageStatus(`Uploading ${file.name}...`);
+    try {
+      const uploaded = await uploadBlogImageToStorage(file, record);
+      record.image = uploaded.url;
+      record.imagePath = uploaded.path;
+      setBlogImageStatus(`Uploaded ${file.name}.`);
+    } catch (storageErr) {
+      console.warn('Blog Storage upload failed; embedding a compressed image instead.', storageErr);
+      setBlogImageStatus('Cloud upload unavailable — creating an optimized embedded copy...');
+      record.image = await optimizeBlogImage(file);
+      record.imagePath = '';
+      toast('Storage upload unavailable. A compressed embedded image will be saved; publish storage.rules for cloud uploads.', 'warning');
+    }
+  }
+
+  async function deleteBlogImageFromStorage(item) {
+    const path = item && item.imagePath ? String(item.imagePath) : '';
+    if (!path.startsWith('blog-images/') || !window.storage) return;
+    await window.storage.ref(path).delete();
+  }
+
+  function syncBlogEditorMeta() {
+    const titleInput = $('blog-title-input');
+    const slugInput = $('blog-slug-input');
+    const excerptInput = $('blog-excerpt-input');
+    const contentInput = $('blog-content-input');
+    const statusSelect = $('blog-status-select');
+    const saveBtn = $('btn-save-blog-item');
+    const slugValue = slug((slugInput && slugInput.value) || (titleInput && titleInput.value), 'article');
+
+    const permalink = $('blog-permalink-preview');
+    if (permalink) permalink.textContent = `Permalink: /blog#${slugValue}`;
+
+    const excerptCount = $('blog-excerpt-count');
+    if (excerptCount) excerptCount.textContent = excerptInput ? excerptInput.value.length : 0;
+
+    const content = contentInput ? contentInput.value : '';
+    const words = String(content || '').trim().split(/\s+/).filter(Boolean).length;
+    const meta = $('blog-content-meta');
+    if (meta) meta.textContent = `${words} words • ${estimateReadTime(content)}`;
+
+    if (saveBtn && statusSelect) {
+      saveBtn.innerHTML = statusSelect.value === 'Draft'
+        ? '<i class="fas fa-save"></i> Save Draft'
+        : '<i class="fas fa-paper-plane"></i> Publish Post';
+    }
+  }
+
+  function insertBlogMarkdown(kind) {
+    const textarea = $('blog-content-input');
+    if (!textarea) return;
+    const start = textarea.selectionStart || textarea.value.length;
+    const end = textarea.selectionEnd || start;
+    const selected = textarea.value.slice(start, end);
+    const snippets = {
+      heading: selected ? `## ${selected}` : '## Heading',
+      bold: `**${selected || 'bold text'}**`,
+      bullet: `\n- ${selected || 'List item'}`,
+      numbered: `\n1. ${selected || 'Numbered item'}`,
+      quote: `\n> ${selected || 'Quote text'}`,
+      code: `\n\`\`\`\n${selected || 'code here'}\n\`\`\`\n`,
+      link: `[${selected || 'link text'}](https://example.com)`
+    };
+    const insertion = snippets[kind] || '';
+    textarea.value = `${textarea.value.slice(0, start)}${insertion}${textarea.value.slice(end)}`;
+    textarea.focus();
+    const caret = start + insertion.length;
+    textarea.setSelectionRange(caret, caret);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function initBlogEditor() {
+    const titleInput = $('blog-title-input');
+    const slugInput = $('blog-slug-input');
+    const excerptInput = $('blog-excerpt-input');
+    const contentInput = $('blog-content-input');
+    const readTimeInput = $('blog-readtime-input');
+    const statusSelect = $('blog-status-select');
+    const fileInput = $('blog-image-file');
+    const urlInput = $('blog-image-input');
+    const removeBtn = $('btn-remove-blog-image');
+    const previewImg = $('blog-image-preview-img');
+
+    if (titleInput) {
+      titleInput.addEventListener('input', () => {
+        if (!blogSlugTouched && slugInput) slugInput.value = slug(titleInput.value, 'article');
+        syncBlogEditorMeta();
+      });
+    }
+    if (slugInput) {
+      slugInput.addEventListener('input', () => {
+        blogSlugTouched = true;
+        syncBlogEditorMeta();
+      });
+    }
+    if (readTimeInput) {
+      readTimeInput.addEventListener('input', () => { blogReadTimeTouched = true; });
+    }
+    if (contentInput) {
+      contentInput.addEventListener('input', () => {
+        if (!blogReadTimeTouched && readTimeInput) readTimeInput.value = estimateReadTime(contentInput.value);
+        syncBlogEditorMeta();
+      });
+    }
+    if (excerptInput) excerptInput.addEventListener('input', syncBlogEditorMeta);
+    if (statusSelect) statusSelect.addEventListener('change', syncBlogEditorMeta);
+
+    if (previewImg) {
+      previewImg.addEventListener('error', () => {
+        if (blogImageFile) return;
+        previewImg.hidden = true;
+        const empty = $('blog-image-preview-empty');
+        if (empty) empty.hidden = false;
+        setBlogImageStatus('The saved featured image could not be previewed here, but its URL/path has been retained.', true);
+      });
+    }
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        handleBlogImageFile(fileInput.files && fileInput.files[0] ? fileInput.files[0] : null);
+      });
+    }
+    if (urlInput) {
+      urlInput.addEventListener('input', () => {
+        const value = urlInput.value.trim();
+        if (!value) {
+          blogImageFile = null;
+          blogImageRemoved = true;
+          clearBlogImageObjectUrl();
+          if (fileInput) fileInput.value = '';
+          setBlogImagePreview('');
+          setBlogImageStatus('The featured image will be removed when you save.');
+          return;
+        }
+        blogImageFile = null;
+        blogImageRemoved = false;
+        clearBlogImageObjectUrl();
+        if (fileInput) fileInput.value = '';
+        setBlogImagePreview(resolveBlogImageSrc(value));
+        setBlogImageStatus('Using the featured image URL/path entered above.');
+      });
+    }
+    if (removeBtn) {
+      removeBtn.addEventListener('click', () => {
+        blogImageFile = null;
+        blogImageRemoved = true;
+        clearBlogImageObjectUrl();
+        if (fileInput) fileInput.value = '';
+        if (urlInput) urlInput.value = '';
+        setBlogImagePreview('');
+        setBlogImageStatus('The featured image will be removed when you save.');
+      });
+    }
+
+    document.querySelectorAll('[data-blog-format]').forEach(btn => {
+      btn.addEventListener('click', () => insertBlogMarkdown(btn.getAttribute('data-blog-format')));
+    });
+
+    syncBlogEditorMeta();
+  }
+
   function renderCollection(cfg) {
     const list = $(cfg.listId);
     if (!list) return;
@@ -709,8 +1085,12 @@
         if (!confirmDelete(cfg.label.toLowerCase())) return;
         const current = readItems(cfg.key, cfg.fallback);
         if (idx < 0 || idx >= current.length) return;
+        const deleted = current[idx];
         current.splice(idx, 1);
         persist(cfg.key, current, { successMessage: `${cfg.label} deleted.` });
+        if (cfg.afterDelete) {
+          Promise.resolve(cfg.afterDelete(deleted)).catch(err => console.warn('Post-delete cleanup failed:', err));
+        }
         renderCollection(cfg);
         updateStats();
       });
@@ -913,27 +1293,82 @@
       titleId: 'blog-form-title',
       idPrefix: 'post',
       titleProp: 'title',
+      beforeOpen(cfg, index) {
+        const items = readItems(cfg.key, cfg.fallback);
+        resetBlogImageEditor(index >= 0 ? items[index] : null);
+      },
+      afterOpen(cfg, index, item) {
+        const dateInput = $('blog-date-input');
+        if (dateInput) dateInput.value = getBlogDateInputValue(item);
+        syncBlogEditorMeta();
+      },
+      prepareRecord: prepareBlogRecord,
+      afterDelete: deleteBlogImageFromStorage,
       fields: [
         { el: 'blog-title-input', prop: 'title', required: true },
+        { el: 'blog-slug-input', prop: 'slug' },
         { el: 'blog-category-input', prop: 'category' },
+        { el: 'blog-author-input', prop: 'author' },
+        { el: 'blog-status-select', prop: 'status' },
+        { el: 'blog-featured-input', prop: 'featured', type: 'checkbox' },
         { el: 'blog-date-input', prop: 'date' },
         { el: 'blog-readtime-input', prop: 'readTime' },
+        { el: 'blog-tags-input', prop: 'tags', type: 'tags' },
+        { el: 'blog-image-input', prop: 'image' },
+        { el: 'blog-image-alt-input', prop: 'imageAlt' },
+        { el: 'blog-link-input', prop: 'link' },
+        { el: 'blog-link-label-input', prop: 'linkLabel' },
         { el: 'blog-excerpt-input', prop: 'excerpt' },
         { el: 'blog-content-input', prop: 'content' }
       ],
-      normalize(record) {
-        if (!record.date) record.date = new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-        if (!record.readTime) record.readTime = estimateReadTime(record.content);
+      normalize(record, existing) {
+        const existingId = existing && existing.id ? existing.id : record.id;
+        record.slug = uniqueBlogSlug(record.slug || record.title, existingId);
         if (!record.category) record.category = 'Engineering';
+        if (!record.author) record.author = 'Jitendra Sharma';
+        if (!record.status || !['Published', 'Draft'].includes(record.status)) record.status = 'Published';
+        record.featured = !!record.featured;
+
+        const parsedDate = parseBlogDateValue(
+          record.publishedAt || record.date || (existing && existing.publishedAt) || (existing && existing.date)
+        );
+        const effectiveDate = parsedDate || new Date();
+        record.publishedAt = formatBlogDateInput(effectiveDate);
+        record.date = formatBlogDisplayDate(effectiveDate);
+
+        if (!record.readTime) record.readTime = estimateReadTime(record.content);
+        if (!record.excerpt) {
+          const plain = plainBlogText(record.content);
+          record.excerpt = plain ? `${plain.slice(0, 180).trim()}${plain.length > 180 ? '...' : ''}` : '';
+        }
+        if (!record.linkLabel) record.linkLabel = record.link ? 'Reference' : '';
+        record.imageAlt = String(record.imageAlt || '').trim() || record.title;
+
+        if (blogImageRemoved && !blogImageFile) {
+          record.image = '';
+          record.imagePath = '';
+        } else if (!record.image && existing && existing.image) {
+          record.image = existing.image;
+          record.imagePath = existing.imagePath || '';
+        } else if (existing && record.image === existing.image) {
+          record.imagePath = existing.imagePath || '';
+        } else if (!blogImageFile && record.image) {
+          record.imagePath = '';
+        }
+
         record.updatedAt = new Date().toISOString();
+        record.createdAt = (existing && existing.createdAt) || record.publishedAt;
       },
       summary(item) {
         const preview = (item.excerpt || item.content || '').slice(0, 140);
+        const tags = Array.isArray(item.tags) ? item.tags : splitTags(item.tags);
         return {
           title: item.title,
-          badge: item.category,
+          badge: item.status || 'Published',
           subtitle: preview,
-          meta: [item.date, item.readTime]
+          thumbnail: resolveBlogImageSrc(item.image),
+          badges: [item.category, item.featured ? 'Featured' : '', ...tags.slice(0, 3)],
+          meta: [item.date, item.readTime, item.author || 'Jitendra Sharma', item.image ? 'Image attached' : 'No image', item.link ? 'External link' : '']
         };
       }
     });
@@ -1786,6 +2221,7 @@
     initTabs();
     registerAllCollections();
     initCertificateImageUpload();
+    initBlogEditor();
     initSkillsManager();
     initPersonalInfo();
     initBackupRestore();
