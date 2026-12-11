@@ -1,4 +1,0 @@
-AuthType Basic
-AuthName "Restricted Admin Area"
-AuthUserFile /home/YOUR_CPANEL_USERNAME/.htpasswds/admin/.htpasswd
-Require valid-user
